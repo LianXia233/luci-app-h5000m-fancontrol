@@ -38,15 +38,15 @@ function localizeDiagText(text) {
 	var value = String(text == null ? '' : text);
 	var match;
 	if ((match = value.match(/^conservative fallback thresholds \((\d+)\/(\d+)\/(\d+) C\) selected state (\d+)$/)))
-		return _('h5fan:conservative fallback thresholds (%1$s/%2$s/%3$s C) selected state %4$s')
+		return _('h5fan:conservative fallback thresholds (%s/%s/%s C) selected state %s')
 			.format(match[1], match[2], match[3], match[4]);
 	if ((match = value.match(/^kernel cooling maps selected state (\d+)$/)))
-		return _('h5fan:kernel cooling maps selected state %1$s').format(match[1]);
+		return _('h5fan:kernel cooling maps selected state %s').format(match[1]);
 	if ((match = value.match(/^exclusive control, CPU at (\d+) C raised the emergency state to (\d+)$/)))
-		return _('h5fan:exclusive control, CPU at %1$s C raised the emergency state to %2$s')
+		return _('h5fan:exclusive control, CPU at %s C raised the emergency state to %s')
 			.format(match[1], match[2]);
 	if ((match = value.match(/^thermal zone (.+) is using the user_space governor; CPU throttling is not being applied$/)))
-		return _('h5fan:thermal zone %1$s is using the user_space governor; CPU throttling is not being applied')
+		return _('h5fan:thermal zone %s is using the user_space governor; CPU throttling is not being applied')
 			.format(match[1]);
 
 	var fixed = {
@@ -777,7 +777,7 @@ function mountFanDiagram() {
 		}
 
 		svg.setAttribute('class', 'h5fan-fan ' + stateClass + ' tone-' + tone);
-		svg.setAttribute('aria-label', _('h5fan:Fan output %1$s, %2$s').format(hasOutput ? String(percent) + '%' : _('h5fan:Unknown'), label));
+		svg.setAttribute('aria-label', _('h5fan:Fan output %s, %s').format(hasOutput ? String(percent) + '%' : _('h5fan:Unknown'), label));
 
 		if (hasOutput) {
 			applyRing(percent / 100);
@@ -2456,7 +2456,7 @@ field: function(key) {
 			var parsed = num(value);
 
 			if (parsed === null || String(parsed) !== String(value).trim() || parsed < spec.min || parsed > spec.max)
-				message = _('h5fan:%1$s must be a whole number between %2$s and %3$s.').format(_(spec.label), spec.min, spec.max);
+				message = _('h5fan:%s must be a whole number between %s and %s.').format(_(spec.label), spec.min, spec.max);
 		}
 
 		if (show !== false && this.widgetError && this.widgetError[key]) {
@@ -3175,7 +3175,7 @@ render: function() {
 		else
 			(this.settings().issues || []).forEach(function(issue) {
 				this.issueBox.appendChild(E('p', { 'class': 'h5fan-note is-warn' }, [
-					_('h5fan:%1$s = %2$s: %3$s (using %4$s)').format(issue.option, dash(issue.value), issue.problem, issue.applied)
+					_('h5fan:%s = %s: %s (using %s)').format(issue.option, dash(issue.value), issue.problem, issue.applied)
 				]));
 			}, this);
 

@@ -11,14 +11,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "h5fan:%1$s = %2$s: %3$s (using %4$s)"
-msgstr "%1$s = %2$s：%3$s（已改用 %4$s）"
-
-msgid "h5fan:%1$s must be a whole number between %2$s and %3$s."
-msgstr "%1$s 必须是 %2$s 到 %3$s 之间的整数。"
+msgid "h5fan:%s = %s: %s (using %s)"
+msgstr "%s = %s：%s（已改用 %s）"
 
 msgid "h5fan:%s is not a pair of whole numbers."
 msgstr "%s 不是一对整数。"
+
+msgid "h5fan:%s must be a whole number between %s and %s."
+msgstr "%s 必须是 %s 到 %s 之间的整数。"
 
 msgid "h5fan:%s s remaining"
 msgstr "还需 %s 秒"
@@ -242,8 +242,8 @@ msgstr "温控曲线"
 msgid "h5fan:Fan diagram"
 msgstr "风扇示意图"
 
-msgid "h5fan:Fan output %1$s, %2$s"
-msgstr "风扇输出 %1$s，%2$s"
+msgid "h5fan:Fan output %s, %s"
+msgstr "风扇输出 %s，%s"
 
 msgid "h5fan:Fan ownership"
 msgstr "风扇控制权"
@@ -725,14 +725,14 @@ msgstr "写入风扇输出失败"
 msgid "h5fan:cached snapshot"
 msgstr "缓存快照"
 
-msgid "h5fan:conservative fallback thresholds (%1$s/%2$s/%3$s C) selected state %4$s"
-msgstr "保守回退阈值（%1$s/%2$s/%3$s °C），选定状态 %4$s"
+msgid "h5fan:conservative fallback thresholds (%s/%s/%s C) selected state %s"
+msgstr "设备树无有效热状态，按旧版保守阈值 %s / %s / %s °C 判定为热状态 %s"
 
 msgid "h5fan:exclusive control with no CPU reading: emergency state 3, full output"
 msgstr "独占控制且无 CPU 温度读数：紧急状态 3，全速输出"
 
-msgid "h5fan:exclusive control, CPU at %1$s C raised the emergency state to %2$s"
-msgstr "独占控制，CPU 温度 %1$s °C 将紧急状态提升至 %2$s"
+msgid "h5fan:exclusive control, CPU at %s C raised the emergency state to %s"
+msgstr "独占控制，CPU 温度 %s °C 将紧急状态提升至 %s"
 
 msgid "h5fan:exclusive control; no kernel cooling map demands an output"
 msgstr "独占控制；内核 cooling map 未要求输出"
@@ -743,8 +743,8 @@ msgstr "不完整"
 msgid "h5fan:intact"
 msgstr "完好"
 
-msgid "h5fan:kernel cooling maps selected state %1$s"
-msgstr "内核 cooling map 选定状态 %1$s"
+msgid "h5fan:kernel cooling maps selected state %s"
+msgstr "内核 cooling map 选定状态 %s"
 
 msgid "h5fan:live sample"
 msgstr "实时采样"
@@ -798,8 +798,8 @@ msgid "h5fan:the controller reported a failure"
 msgstr "控制器报告失败"
 
 msgid ""
-"h5fan:thermal zone %1$s is using the user_space governor; CPU throttling is not being applied"
-msgstr "thermal zone %1$s 使用 user_space governor，CPU 降频未生效"
+"h5fan:thermal zone %s is using the user_space governor; CPU throttling is not being applied"
+msgstr "thermal zone %s 使用 user_space governor，CPU 降频未生效"
 
 msgid "h5fan:used in the last cycle"
 msgstr "上一周期已使用"

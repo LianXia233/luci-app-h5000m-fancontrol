@@ -245,16 +245,18 @@ const sandboxGlobals = {
  * view's string literals belong to the VM realm, so the polyfill has to be
  * evaluated inside that realm rather than on this file's String.
  */
+/* Browser-faithful: LuCI's String.prototype.format supports %s/%d and %%,
+ * not printf positional placeholders such as %1$s. */
 const FORMAT_SHIM = `
 String.prototype.format = function() {
 	var args = Array.prototype.slice.call(arguments), cursor = 0;
 
-	return this.replace(/%(?:([0-9]+)\\$)?([sd%])/g, function(match, position, type) {
+	return this.replace(/%([sd%])/g, function(match, type) {
 		if (type === '%')
 			return '%';
 
-		var index = position ? (parseInt(position, 10) - 1) : cursor++;
-		return args[index] === undefined ? match : String(args[index]);
+		var value = args[cursor++];
+		return value === undefined ? match : String(value);
 	});
 };
 `;
@@ -719,6 +721,19 @@ async function main() {
 		check('diagnostic strings are localized from the backend contract',
 		source.indexOf('localizeDiagText(thermal.basis)') !== -1 &&
 		source.indexOf('localizeDiagText(warning)') !== -1);
+
+	const poSource = fs.readFileSync(path.join(__dirname, '..', 'po', 'zh_Hans', 'h5000m-fancontrol.po'), 'utf8');
+	check('view and catalogue use LuCI-compatible sequential placeholders',
+		!/\%\d+\$/.test(source) && !/\%\d+\$/.test(poSource));
+	const savedBasis = view.status.thermal.basis;
+	view.status.thermal.basis = 'conservative fallback thresholds (38/83/113 C) selected state 1';
+	view.paint.call(view);
+	const diagText = textOf(view.protectRows);
+	check('conservative fallback basis formats every value without literal placeholders',
+		diagText.indexOf('conservative fallback thresholds (38/83/113 C) selected state 1') !== -1
+		&& !/\%\d+\$/.test(diagText), diagText.slice(-320));
+	view.status.thermal.basis = savedBasis;
+	view.paint.call(view);
 	/* Custom dropdown visuals: theme-owned trigger, menu, option state and sync. */
 	const selectTriggers = collect(root).filter((node) => node.tagName === 'BUTTON' && hasClass(node, 'h5fan-select-trigger'));
 	const selectMenus = collect(root).filter((node) => hasClass(node, 'h5fan-select-menu'));
