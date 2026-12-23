@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.5.0
+
+- **模组温度支持 QModem 厂商缓存，与 mt5700d 互斥二选一**：因 `luci-app-mt5700`
+  与 QModem 在同一台设备上本身互斥（只安装/运行其中一个），本版本不再把两套来源
+  叠加回退，而是严格选择唯一来源：
+  - **`auto`（默认自动二选一）**：检测到 mt5700d 已安装（存在 conffile
+    `/etc/config/mt5700d` 或共享环文件 `/var/run/mt5700d/chiptemp-ring`）时只选
+    **mt5700** 源；否则判定为 **QModem** 源。两个来源绝不交叉读取对方残留文件。
+  - **显式指定**：支持在 UCI `h5000m_fancontrol.settings.modem_source` 设为
+    `'mt5700'` 或 `'qmodem'`（或 `'auto'`），也可用环境变量
+    `H5000M_FAN_MODEM_SOURCE` 覆盖（测试/临时排障）。
+- **mt5700 源**：保持 3.4.0 机制，守护进程每 90 秒读 mt5700d 共享环并自缓存到
+  `module_cache`；传感器只读该快照，缺失时返回 `status="missing"` / `value_c=null`。
+- **QModem 源**：只读 `H5000M_FAN_LEGACY_CACHE_DIR`（默认 `/tmp`）下
+  `cache_base_info_*`、`cache_*info*` 文件（不访问 `module_cache` 快照，也不调用
+  ubus/AT）。按文件 mtime 从新到旧排序，剔除超过
+  `H5000M_FAN_QMODEM_CACHE_MAX_AGE`（默认 **300 秒**，设 0 关闭 mtime 时效限制）或
+  明显超前于当前时钟的文件；解析同一 JSON 对象内 `"key":"temperature"` 的 `"value"`
+  整数字段（与历史 `grep -Eo` 口径一致），校验 `-40..150 ℃` 后返回 `source=
+  "qmodem-cache"` 的正常有效读数，界面直接显示温度并标注 `QModem cache`。
+- **显示与文案**：所选来源无数据时温度条与温度监控表统一显示「无数据」，模块缺失
+  角注改为来源中性的 `No data · mt5700d / QModem`；`test-status-contract.sh` 新增
+  CLI 端到端测试覆盖 QModem 模式读取与两个方向的互斥隔离断言。Rust 测试增至
+  114 单元 + 41 回归。
+
 ## 3.4.0
 
 - **模组温度改为两插件文件联动（彻底去 ubus/AT 通道）**：

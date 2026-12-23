@@ -26,7 +26,7 @@ var CFG = 'h5000m_fancontrol';
 var SID = 'settings';
 var TAB_KEY = 'luci.h5000m-fancontrol.tab';
 var REFRESH_SECONDS = 5;
-var FAN_UI_VERSION = '3.4.0';
+var FAN_UI_VERSION = '3.5.0';
 var SVG_NS = 'http://www.w3.org/2000/svg';
 
 /*
@@ -956,7 +956,7 @@ function mountTempBar(slot) {
 		var moduleNoData = !has && slot.id === 'module' && status === 'missing';
 		var leftNote = has ? (sourceLabel || _('live sample')) : statusText;
 		if (moduleNoData)
-			leftNote = _('No data') + ' · mt5700d';
+			leftNote = _('No data') + ' · mt5700d / QModem';
 		else if (!has && state.error)
 			leftNote = statusText + ' · ' + state.error;
 		else if (!has && sourceLabel)
@@ -995,7 +995,9 @@ function readingSourceText(state) {
 		'ath11k': _('live sample'),
 		'ath12k': _('live sample'),
 		'iwinfo': _('live sample'),
-		'modem-cache': _('cached snapshot') + ' · mt5700'
+		'modem-cache': _('cached snapshot') + ' · mt5700',
+		'qmodem-cache': 'QModem cache',
+		'legacy-cache': 'QModem cache'
 	};
 
 	if (map[source])

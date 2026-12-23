@@ -54,6 +54,8 @@ export H5000M_FAN_MT5700M_TEMP_CACHE="${TMP}/var/run/h5000m-fancontrol/modem-tem
 # The contract tests run with an isolated tmpfs ring path so no real mt5700d
 # shared ring file can leak into sandbox assertions.
 export H5000M_FAN_MT5700_RING_CACHE="${TMP}/var/run/mt5700d/chiptemp-ring"
+export H5000M_FAN_LEGACY_CACHE_DIR="${TMP}/tmp"
+export H5000M_FAN_QMODEM_CACHE_MAX_AGE=300
 
 VIEW="htdocs/luci-static/resources/view/$(sed -n 's/.*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' root/usr/share/luci/menu.d/luci-app-h5000m-fancontrol.json | head -n 1).js"
 [ -f "${VIEW}" ] || fail 'the LuCI view is missing'
@@ -165,6 +167,54 @@ assert.strictEqual(doc.fan.rpm, null, "no tachometer in this fixture");
 assert.strictEqual(doc.fan.rpm_available, false);
 assert.ok(doc.thermal.protections.trips !== undefined, "trip table is exposed");
 ' || fail 'the JSON contract does not match the documented shape'
+
+say 'checking QModem vendor cache mode and source exclusivity end to end'
+mkdir -p "${TMP}/tmp"
+printf '%s\n' '{"data":[{"key":"temperature","unit":"C","value":"38.6"},{"key":"rssi","value":"-55"}]}' > "${TMP}/tmp/cache_base_info_7"
+"${BIN}" status live json | node -e '
+const fs = require("fs");
+const doc = JSON.parse(fs.readFileSync(0, "utf8"));
+const assert = require("assert");
+const module = doc.sensors.find((entry) => entry.id === "module");
+assert.ok(module, "module slot present");
+assert.strictEqual(module.status, "ok", "QModem cache yields a valid reading");
+assert.strictEqual(module.value_c, 38, "integer prefix 38 is taken like grep -Eo");
+assert.strictEqual(module.source, "qmodem-cache", "source identifies QModem vendor cache");
+' || fail 'live status did not pick up the QModem vendor cache temperature'
+rm -f "${TMP}/tmp/cache_base_info_7"
+"${BIN}" status live json | node -e '
+const fs = require("fs");
+const doc = JSON.parse(fs.readFileSync(0, "utf8"));
+const assert = require("assert");
+const module = doc.sensors.find((entry) => entry.id === "module");
+assert.strictEqual(module.value_c, null);
+assert.strictEqual(module.status, "missing");
+assert.ok(module.error);
+' || fail 'removing the QModem vendor cache did not return module to missing'
+
+# Mutual exclusivity: qmodem mode ignores a present mt5700 snapshot; mt5700 mode
+# ignores a present QModem vendor cache file.
+mkdir -p "${TMP}/var/run/h5000m-fancontrol"
+printf '%s\n' 'temperature=44.0' 'updated=9999999999' 'source=mt5700d-ring' > "${TMP}/var/run/h5000m-fancontrol/modem-temperature"
+H5000M_FAN_MODEM_SOURCE=qmodem "${BIN}" status live json | node -e '
+const fs = require("fs");
+const doc = JSON.parse(fs.readFileSync(0, "utf8"));
+const assert = require("assert");
+const module = doc.sensors.find((entry) => entry.id === "module");
+assert.strictEqual(module.value_c, null, "qmodem mode must ignore mt5700 snapshot");
+assert.strictEqual(module.status, "missing");
+' || fail 'qmodem mode did not ignore the mt5700 snapshot'
+rm -f "${TMP}/var/run/h5000m-fancontrol/modem-temperature"
+printf '%s\n' '{"data":[{"key":"temperature","value":"39.1"}]}' > "${TMP}/tmp/cache_base_info_8"
+H5000M_FAN_MODEM_SOURCE=mt5700 "${BIN}" status live json | node -e '
+const fs = require("fs");
+const doc = JSON.parse(fs.readFileSync(0, "utf8"));
+const assert = require("assert");
+const module = doc.sensors.find((entry) => entry.id === "module");
+assert.strictEqual(module.value_c, null, "mt5700 mode must ignore QModem vendor cache");
+assert.strictEqual(module.status, "missing");
+' || fail 'mt5700 mode did not ignore the QModem vendor cache'
+rm -f "${TMP}/tmp/cache_base_info_8"
 
 say 'checking the legacy key=value output'
 

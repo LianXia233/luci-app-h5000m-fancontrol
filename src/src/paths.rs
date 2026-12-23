@@ -54,6 +54,18 @@ pub struct Paths {
     /// Maximum accepted age of a modem sample (or snapshot), in seconds.
     /// Defaults to 210 s (2 * 90 s period + 30 s margin).
     pub module_cache_max_age: u64,
+    /// Directory scanned for QModem vendor cache files when QModem is the
+    /// selected modem source (mutually exclusive with mt5700d).
+    pub legacy_cache_dir: PathBuf,
+    /// Maximum accepted file mtime age of a QModem vendor cache file, in
+    /// seconds (default 300 s). 0 disables the mtime age limit.
+    pub qmodem_cache_max_age: u64,
+    /// Modem temperature source selection: `auto` (default; mutually exclusive
+    /// detection based on whether mt5700d is installed), `mt5700` or `qmodem`.
+    pub modem_source: String,
+    /// Presence marker of the mt5700d package (conffile `/etc/config/mt5700d`).
+    /// Only its existence is checked in `auto` mode; contents are never read.
+    pub mt5700_uci_config: PathBuf,
     /// Read-only tmpfs ring cache exported by `mt5700d` (luci-app-mt5700 >= 2.3.0).
     pub mt5700_ring_cache: PathBuf,
     /// Log socket used for syslog (`/dev/log`).
@@ -86,6 +98,10 @@ impl Default for Paths {
             proc_root: PathBuf::from("/proc"),
             module_cache: PathBuf::from("/var/run/h5000m-fancontrol/modem-temperature"),
             module_cache_max_age: 210,
+            legacy_cache_dir: PathBuf::from("/tmp"),
+            qmodem_cache_max_age: 300,
+            modem_source: "auto".to_string(),
+            mt5700_uci_config: PathBuf::from("/etc/config/mt5700d"),
             mt5700_ring_cache: PathBuf::from("/var/run/mt5700d/chiptemp-ring"),
             syslog_socket: PathBuf::from("/dev/log"),
         }
@@ -107,6 +123,11 @@ impl Paths {
                 "/var/run/h5000m-fancontrol/modem-temperature",
             ),
             module_cache_max_age: uint_from_env("H5000M_FAN_MT5700M_TEMP_MAX_AGE", 210),
+            legacy_cache_dir: from_env("H5000M_FAN_LEGACY_CACHE_DIR", "/tmp"),
+            qmodem_cache_max_age: uint_from_env("H5000M_FAN_QMODEM_CACHE_MAX_AGE", 300),
+            modem_source: std::env::var("H5000M_FAN_MODEM_SOURCE")
+                .unwrap_or_else(|_| "auto".to_string()),
+            mt5700_uci_config: from_env("H5000M_FAN_MT5700_UCI_CONFIG", "/etc/config/mt5700d"),
             mt5700_ring_cache: from_env(
                 "H5000M_FAN_MT5700_RING_CACHE",
                 "/var/run/mt5700d/chiptemp-ring",
@@ -129,6 +150,10 @@ impl Paths {
             proc_root: root.join("proc"),
             module_cache: root.join("var/run/h5000m-fancontrol/modem-temperature"),
             module_cache_max_age: 210,
+            legacy_cache_dir: root.join("tmp"),
+            qmodem_cache_max_age: 300,
+            modem_source: "auto".to_string(),
+            mt5700_uci_config: root.join("etc/config/mt5700d"),
             mt5700_ring_cache: root.join("var/run/mt5700d/chiptemp-ring"),
             syslog_socket: root.join("dev/log"),
         }
@@ -191,6 +216,21 @@ pub fn list_dirs(parent: &Path, prefix: &str) -> Vec<PathBuf> {
                 continue;
             }
             if entry.path().is_dir() {
+                out.push(entry.path());
+            }
+        }
+    }
+    sort_by_trailing_index(&mut out);
+    out
+}
+
+/// List files whose name starts with `prefix`, naturally sorted.
+pub fn list_files(parent: &Path, prefix: &str) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(parent) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with(prefix) && entry.path().is_file() {
                 out.push(entry.path());
             }
         }

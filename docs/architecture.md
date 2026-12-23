@@ -83,24 +83,35 @@ LuCI 页面 ── fs.exec("h5000m-fancontrol-status json") ── report::build
 | `H5000M_FAN_MT5700M_TEMP_CACHE` | `/var/run/h5000m-fancontrol/modem-temperature` | 风扇插件自己的模组温度快照文件（由守护进程从共享环写入） |
 | `H5000M_FAN_MT5700M_TEMP_MAX_AGE` | `210` | 模组温度样本新鲜度上限（秒，默认 2×90s 周期 + 30s 余量） |
 | `H5000M_FAN_MT5700_RING_CACHE` | `/var/run/mt5700d/chiptemp-ring` | `mt5700d`（luci-app-mt5700 >= 2.3.0）导出的只读 tmpfs 温度环形缓存文件 |
+| `H5000M_FAN_MODEM_SOURCE` | `auto` | 模组来源：`auto`（二选一自动识别）、`mt5700`、`qmodem`；UCI `option modem_source` 亦可配置 |
+| `H5000M_FAN_MT5700_UCI_CONFIG` | `/etc/config/mt5700d` | 仅作为 mt5700d 是否已安装的判定标记（`auto` 模式检查文件存在性，不读内容） |
+| `H5000M_FAN_LEGACY_CACHE_DIR` | `/tmp` | QModem 厂商缓存文件扫描目录（仅 QModem 源使用） |
+| `H5000M_FAN_QMODEM_CACHE_MAX_AGE` | `300` | QModem 厂商缓存文件 mtime 新鲜度上限（秒，0 表示不限制） |
 | `H5000M_FAN_SYSLOG_SOCKET` | `/dev/log` | syslog 套接字 |
 
 前四个变量名与 2.x 完全一致，已有的传感器测试脚本无需改名即可复用。
 
-模组温度的来源（3.4.0 起）：采用**文件级解耦联动**，风扇插件不再调用 ubus、
-不再下发 AT 指令，也不扫描 `/tmp` 下旧 QModem 缓存。链路为：
+模组温度的来源（3.5.0 起，**mt5700d 与 QModem 互斥二选一**）：两个模组管理插件
+本身不会同时存在于同一台设备，因此传感器每次只读其中一个来源，绝不混用：
 
-1. `luci-app-mt5700 >= 2.3.0` 的 `mt5700d` 后端每 90 秒（1 分 30 秒）通过自身
-   `StateCache`（低优先级、AT 队列互斥）采集 `AT^CHIPTEMP?` 最高有效结温，压入内存
-   32 槽位 `VecDeque` 环形缓冲，并以「写临时文件 + `rename`」原子覆盖 tmpfs 文件
-   `/var/run/mt5700d/chiptemp-ring`。查询失败/模组忙时不推进样本时间戳。
-2. 风扇守护进程 `modem::Refresher` 在控制循环中每 90 秒读取一次该共享文件
-   （本地 tmpfs 小文件读耗时微秒级，无子进程、无网络、不阻塞控制周期），取最后一条
-   有效样本行（剔除 `=` 头行与越界温度，范围 `-40..150 ℃`）。若样本时间戳距当前
-   不超过 `H5000M_FAN_MT5700M_TEMP_MAX_AGE`（默认 210 秒）且未明显超前于当前时间，
-   就把 `temperature={:.1}`、`updated=<样本原始 epoch 秒>`、`source=mt5700d-ring`
-   原子写入 `$H5000M_FAN_MT5700M_TEMP_CACHE`（默认
-   `/var/run/h5000m-fancontrol/modem-temperature`）；否则删除该快照文件。
-3. 传感器层（`sample_all`）只读该本地快照并再次校验新鲜度与范围：有效时四舍五入为
-   整数 ℃（`source=modem-cache`）；文件不存在时报 `status: "missing"`、`value_c: null`
-   并附带原因 `error` 文本，前端温度条与温度监控表显示「无数据」，绝不当作 0 ℃。
+1. **选源规则（`resolve_modem_source`）**：`Paths::modem_source`（环境变量
+   `H5000M_FAN_MODEM_SOURCE`，默认 `auto`）或 UCI `option modem_source` 为 `mt5700`
+   / `qmodem` 时直接使用该来源；为 `auto` 时检查 `/etc/config/mt5700d` 或
+   `/var/run/mt5700d/chiptemp-ring` 是否存在：存在选 `mt5700`，否则选 `qmodem`。
+2. **mt5700 源**：
+   - `luci-app-mt5700 >= 2.3.0` 的 `mt5700d` 每 90 秒（1 分 30 秒）自采
+     `AT^CHIPTEMP?` 最高有效结温并原子写 tmpfs 共享环 `/var/run/mt5700d/chiptemp-ring`
+     （失败轮不推进 `updated`）。
+   - 风扇守护进程 `modem::Refresher` 每 90 秒读该共享文件，取最后一条有效样本
+     （`-40..150 ℃`），样本年龄不超过 `H5000M_FAN_MT5700M_TEMP_MAX_AGE`（默认 210 s）
+     时原子写入本地快照 `$H5000M_FAN_MT5700M_TEMP_CACHE`（保留样本原始 `updated`，
+     `source=mt5700d-ring`），否则删除快照。
+   - 传感器只读该快照并再次校验新鲜度与范围（有效时四舍五入为整数 ℃，`source=
+     modem-cache`；过期保持 `stale`、缺失为 `missing`），**完全不读取 QModem 缓存**。
+3. **QModem 源**：只扫描 `$H5000M_FAN_LEGACY_CACHE_DIR`（默认 `/tmp`）下名称含
+   `info` 的 `cache_base_info_*` / `cache_*` 文件，按 mtime 从新到旧筛选新鲜文件
+   （默认 ≤300 s），提取同一对象内 `"key":"temperature"` 的 `"value"` 整数字段并
+   校验 `-40..150 ℃`（`source=qmodem-cache`）；**完全不读取 mt5700d 快照或共享环**。
+4. 两者都不调用 ubus、不自行下发 AT。所选来源无可用数据时模组返回
+   `status: "missing"`、`value_c: null` 与非空 `error`，前端显示「无数据」，
+   绝不当作 0 ℃。

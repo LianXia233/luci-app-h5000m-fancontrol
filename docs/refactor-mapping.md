@@ -72,7 +72,7 @@ LuCI 保存 ──> h5000m-fancontrol apply        # 持锁则唤醒守护进程
 | 以太网 PHY | `hwmon` `name` 含 `mdio\|phy` | `sensor` | 同上 |
 | Wi-Fi 射频 1/2 | `hwmon` `name` 含 `mt799\|wifi\|radio`，前两个分别入 wifi1/wifi2 | `sensor` | 同上 |
 | 厂商射频回退 | 仅当对应槽位缺失：`timeout 1 iwpriv ra0/rai0 stat`，取 `CurrentTemperature`，只接受 ≤125 的纯数字 | `sensor` | 有界超时；`iwpriv` 缺失即跳过；不做无界 ioctl |
-| MT5700M 模组 | 3.4.0 起纯文件联动：`mt5700d` 每 90s 原子写 `/var/run/mt5700d/chiptemp-ring` 环形缓存，风扇每 90s 读最后一条有效样本写入自身快照 `/var/run/h5000m-fancontrol/modem-temperature`，样本年龄 >210s 清除；不回退 `/tmp` 旧缓存、不走 ubus/AT | `sensor` + `modem` | 无数据显示「无数据」（missing/null），陈旧丢弃，绝非 0 °C |
+| MT5700M / QModem 模组 | 3.5.0 起互斥二选一（`modem_source=auto` 按 mt5700d 是否安装判定）：mt5700 源由 `mt5700d` 每 90s 写 `/var/run/mt5700d/chiptemp-ring`，风扇同频自缓存 210s；QModem 源只读 `/tmp/cache_base_info_*` 等厂商文件（mtime ≤300s），两者绝不混读、不走 ubus/AT | `sensor` + `modem` | 所选源无数据显示「无数据」（missing/null），陈旧丢弃，绝非 0 °C |
 | 温度取值 | 纯整数（可带负号）；绝对值 >1000 视为 mK 除 1000；结果必须在 −40..150 | `sensor::read_temp_c` | 同一算法（含截断方向） |
 | 控制温度 | `cpu` 只看 CPU；`max` 依次比较 CPU、PHY、wifi1、wifi2、模组，严格 `>` 才替换（并列保首个） | `sensor::select_control_temp` | 并列取先者 |
 | 缺失表示 | shell 变量为空字符串 | `SensorReading::status` + JSON `null` | 未知 ≠ 0 |
@@ -154,7 +154,7 @@ CLI（严格保持既有语义）：
 | 新增 | — | `status json`、`events`、`validate`、`--version`、`--help` |
 
 环境变量测试接口保留原名：`H5000M_FAN_SENSOR_SYSFS_ROOT`、`H5000M_FAN_RADIO_SYSFS_ROOT`、
-`H5000M_FAN_MT5700M_TEMP_CACHE`、`H5000M_FAN_MT5700M_TEMP_MAX_AGE`、`H5000M_FAN_MT5700_RING_CACHE`；
+`H5000M_FAN_MT5700M_TEMP_CACHE`、`H5000M_FAN_MT5700M_TEMP_MAX_AGE`、`H5000M_FAN_MT5700_RING_CACHE`、`H5000M_FAN_MODEM_SOURCE`、`H5000M_FAN_LEGACY_CACHE_DIR`、`H5000M_FAN_QMODEM_CACHE_MAX_AGE`；
 新增 `H5000M_FAN_DT_ROOT`、`H5000M_FAN_UCI_CONFIG`、`H5000M_FAN_RUN_DIR`、`H5000M_FAN_LOCK_DIR`、
 `H5000M_FAN_PROC_ROOT`。所有硬件路径均可指向隔离目录，测试永不触碰真实 PWM 节点。
 
@@ -163,7 +163,7 @@ CLI（严格保持既有语义）：
 `docs/status-api.md` 固定 JSON 字段表。字段清单不再手工维护：`h5000m-fancontrol schema`
 由写入器自身导出（`json::Value::paths()` 递归 `report::contract()` 生成的报告，数组折叠为
 `父[].子`），因此清单不可能与实现漂移。`tests/test-status-contract.sh` 在 CI 中双向比对：
-清单必须覆盖前端消费的每一个字段，且每个字段必须真的出现在 menu.d 指向的版本化视图（如 `fancontrol-3.4.0.js`）里，缺一边即失败。
+清单必须覆盖前端消费的每一个字段，且每个字段必须真的出现在 menu.d 指向的版本化视图（如 `fancontrol-3.5.0.js`）里，缺一边即失败。
 同一脚本还断言遗留 `key=value` 输出保留全部 2.x 键、未读传感器打印为空而非 `0`，
 并用隔离目录跑一次完整控制周期（写入 PWM、发布快照与事件、锁竞争时排队不覆写、
 风扇节点缺失时报 `pwm-missing` 且 `apply` 非零退出）。用于满足“前后端数据字段一致性”回归要求。
@@ -175,7 +175,7 @@ CLI（严格保持既有语义）：
 
 | 层 | 位置 | 内容 | 运行方式 |
 | --- | --- | --- | --- |
-| 单元 | `src/src/*.rs` 的 `#[cfg(test)]` | 曲线插值与截断、`be32` DT 读取、厂商 `iwpriv` 报文解析（首行优先、`=` 截断）、MT5700M 共享环解析与 90s 节流、传感器状态机、锁与快照编解码 | `cargo test --manifest-path src/Cargo.toml`（152 项） |
+| 单元 | `src/src/*.rs` 的 `#[cfg(test)]` | 曲线插值与截断、`be32` DT 读取、厂商 `iwpriv` 报文解析（首行优先、`=` 截断）、MT5700M 共享环解析与 90s 节流、传感器状态机、锁与快照编解码 | `cargo test --manifest-path src/Cargo.toml`（155 项） |
 | 端到端回归 | `src/tests/regression.rs` | 模拟 sysfs 全链路：内核下限永不被自动模式压低、启动提升先于目标、并发 `apply` 让位守护进程、永不改 kernel governor、遗留 `user_space` 接管一次性修复 | 同上（39 项） |
 | 契约 | `tests/test-status-contract.sh` | 见上节，前后端字段双向比对 + 遗留输出 + 真实控制周期 | CI / 手动 |
 | 迁移 | `tests/test-uci-defaults.sh` | `uci-defaults` 幂等：2.x 配置升级、非法值回收、重复执行不漂移 | CI / 手动 |

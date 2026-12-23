@@ -55,20 +55,28 @@ ls -l /var/run/h5000m-fancontrol/modem-temperature
 - 射频：优先 hwmon（`mt799*`/`wifi`/`radio`）。只有该槽位为空时才会执行
   `iwpriv ra0|rai0 stat`；设备上没有 `iwpriv` 时页面会显示
   「iwpriv is not installed」并把它当作不可用，不影响其他传感器。
-- 5G 模组（3.4.0 起）：只读风扇插件自己的快照文件
-  `/var/run/h5000m-fancontrol/modem-temperature`（由守护进程每 90 秒从 mt5700d 共享环形缓存
-  同步写入），样本时间戳超过 `H5000M_FAN_MT5700M_TEMP_MAX_AGE`（默认 210 秒）即判过期；
-  不再回退扫描 `/tmp` 下的旧厂商缓存，也不调用 ubus/AT。无数据时温度条与监控表显示
-  「无数据」（`status: "missing"`、`value_c: null`）。**过期与缺失都不会被当成 0 °C**。
-- 模组温度显示「无数据」时，按顺序检查（无需任何 ubus 调用）：
-  1. 确认 `luci-app-mt5700` 已升级到 **2.3.0+** 且 `mt5700d` 在线：`pgrep -a mt5700d`；
-  2. 直接查看 mt5700d 导出的共享内存环形缓存：`cat /var/run/mt5700d/chiptemp-ring`
-     —— 前 4 行应为 `version=1`、`interval=90`、`count=...`、`updated=...`，其后为
-     `<epoch秒> <温度>` 样本行；若文件不存在或 `updated=0`，说明 `mt5700d` 尚未采到
-     `AT^CHIPTEMP?` 有效温度（模组未就绪或 AT 队列繁忙），mt5700d 日志可见相关告警；
-  3. 对比样本时间戳与当前时间 `date +%s`：差值超过 210 秒视为陈旧，风扇端会清除快照；
-  4. 检查风扇快照文件：`cat /var/run/h5000m-fancontrol/modem-temperature`，正常应为
-     `temperature=`、`updated=`、`source=mt5700d-ring` 三行（写入不超过 90 秒周期延迟）。
+- 5G 模组（3.5.0 起，mt5700d 与 QModem **二选一**）：按 `resolve_modem_source`
+  选定唯一来源读取；可用 UCI 指定 `uci set h5000m_fancontrol.settings.modem_source='mt5700'`
+  或 `'qmodem'`（默认 `auto` 按是否安装 mt5700d 自动判定）。所选源无数据时显示
+  「无数据」（`status: "missing"`、`value_c: null`），不会跨到另一插件捡旧数据，
+  也绝不会被当成 0 °C。
+- 模组温度显示「无数据」时按所选源排查（无需任何 ubus 调用）：
+  - 先看模组条目的 `source`/`path`/`error` 判断当前选的是哪一路：执行
+    `/usr/sbin/h5000m-fancontrol status live json` 查看 `module` 传感器字段；
+  - 若为 mt5700 源：
+    1. 确认 `luci-app-mt5700` 已升级到 **2.3.0+** 且 `mt5700d` 在线：`pgrep -a mt5700d`；
+    2. `cat /var/run/mt5700d/chiptemp-ring` —— 前 4 行应为 `version=1`、`interval=90`、
+       `count=...`、`updated=...`，后接 `<epoch秒> <温度>` 样本行；
+    3. `cat /var/run/h5000m-fancontrol/modem-temperature` 应有 `temperature=`、
+       `updated=`、`source=mt5700d-ring`，样本年龄不超过 `H5000M_FAN_MT5700M_TEMP_MAX_AGE`
+       （默认 210 秒）。若因误判进了 QModem 源，检查 `/etc/config/mt5700d` 是否存在或
+       显式设置 `modem_source='mt5700'`。
+  - 若为 QModem 源：
+    1. 检查 `ls -l /tmp/cache_base_info_*`（或自定义 `H5000M_FAN_LEGACY_CACHE_DIR` 目录）
+       是否存在且 QModem 服务在持续刷新；
+    2. 文件修改时间距 `date +%s` 不超过 `H5000M_FAN_QMODEM_CACHE_MAX_AGE`（默认 300 秒），
+       且内容含 `"key":"temperature"` 与 `"value":"NN"`（有效整数范围 -40..150）；
+    3. 若设备实际使用 mt5700d 但 auto 误判为 QModem，显式设置 `modem_source='mt5700'`。
 - 全部不可用时控制器会输出 `fail_pwm`（默认 255）散热，这是有意为之。
 
 ## 风扇转速和设定值不一致

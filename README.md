@@ -1,10 +1,10 @@
 <div align="center">
 
-# 🌀 H5000M Fan Control (v3.4.0)
+# 🌀 H5000M Fan Control (v3.5.0)
 
 **面向 Hiveton H5000M 5G CPE 的高性能原生 Rust 智能风扇温控管理系统**
 
-[![Version](https://img.shields.io/badge/Version-v3.4.0--r1-blue?style=flat-square&logo=git&logoColor=white)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v3.5.0--r1-blue?style=flat-square&logo=git&logoColor=white)](CHANGELOG.md)
 [![CI](https://img.shields.io/github/actions/workflow/status/LianXia233/luci-app-h5000m-fancontrol/ci.yml?branch=main&label=CI%20Check&style=flat-square&logo=githubactions&logoColor=white)](https://github.com/LianXia233/luci-app-h5000m-fancontrol/actions/workflows/ci.yml)
 [![Build Release](https://img.shields.io/github/actions/workflow/status/LianXia233/luci-app-h5000m-fancontrol/release.yml?branch=main&label=Build%20Release&style=flat-square&logo=githubactions&logoColor=white)](https://github.com/LianXia233/luci-app-h5000m-fancontrol/actions/workflows/release.yml)
 [![Platform](https://img.shields.io/badge/Platform-MediaTek%20Filogic%20MT7987A-FF6B35?style=flat-square)](#-运行环境与硬件兼容性)
@@ -42,7 +42,7 @@
 | 特性维度 | 说明与设计规范 |
 |:---|:---|
 | ⚡ **零依赖 Rust 守护引擎** | `/usr/sbin/h5000m-fancontrol` 采用纯静态 aarch64-musl 编译，零外部 crates.io 运行时依赖；procd 前台常驻守护，配置变更通过 `SIGHUP` 信号毫秒级热重载，避免风扇停转颠簸。 |
-| 🌡️ **多传感器精准融合** | 统一采集 CPU SoC 核心、以太网 PHY、Wi-Fi 射频芯片及 5G 模组温度：**3.4.0 起不再调用 ubus 或下发 AT 指令**，而是与 `luci-app-mt5700 >= 2.3.0` 联动——`mt5700d` 每 90 秒（1 分 30 秒）把 `AT^CHIPTEMP?` 最高有效结温原子写入内存（tmpfs）环形缓存 `/var/run/mt5700d/chiptemp-ring`，本插件以同样 90 秒频率读取并自缓存到本地快照（210 秒新鲜度上限）；无有效或新鲜样本时温度条与监控表格直接显示「**无数据**」，绝不折算为 0℃。 |
+| 🌡️ **多传感器精准融合** | 统一采集 CPU SoC 核心、以太网 PHY、Wi-Fi 射频芯片及 5G 模组温度：**完全不调用 ubus 或下发 AT 指令**。`mt5700d` 与 `QModem` 互斥二选一（默认 `auto` 自动识别，也可指定 `modem_source`）：选 **mt5700** 时与 `luci-app-mt5700 >= 2.3.0` 联动，90 秒同频读取 `/var/run/mt5700d/chiptemp-ring` 并自缓存（210 秒新鲜度）；选 **QModem** 时只读 QModem 厂商缓存文件（`cache_base_info_*` 等，默认 300 秒 mtime 新鲜度上限）。绝不混读两套插件数据；所选来源无数据时温度条与监控表显示「**无数据**」，绝不折算为 0℃。 |
 | 🛡️ **坚守内核热安全红线** | 绝不将 CPU thermal zone 强制切换为 `user_space` 策略；完整保留 Linux 内核的硬件级 CPU 降频、hot 与 critical 临界过热关机熔断保护，风扇控制器仅接管 cooling-maps。 |
 | 🌀 **4 档调速曲线与滞回防抖** | 内置**静音**、**均衡**、**性能**与**自定义**（线性插值）调速曲线；支持起转脉冲助推（Start Boost）、温度滞回（Hysteresis）与降速延时，彻底消灭转速频繁来回跳变的扰人噪音。 |
 | 🔖 **LuCI 版本缓存戳** | 视图文件采用版本化命名（`fancontrol-<版本>.js`），`menu.d` 路径随版本同步变化，彻底绕过 uhttpd `Last-Modified: 1970` 与浏览器静态缓存；同时把 `h5fan-<版本>` 并入 `L.env.resource_version`，页头常驻 `v<版本>` 徽标便于核对。 |
@@ -71,7 +71,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 cp openwrt-sdk-build.pem /etc/apk/keys/h5000m-build.pem
 
 # 3. 安装主包与中文语言包
-apk add luci-app-h5000m-fancontrol-3.4.0-r1.apk luci-i18n-h5000m-fancontrol-zh-cn-*.apk
+apk add luci-app-h5000m-fancontrol-3.5.0-r1.apk luci-i18n-h5000m-fancontrol-zh-cn-*.apk
 ```
 
 > [!TIP]

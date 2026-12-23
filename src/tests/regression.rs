@@ -121,7 +121,8 @@ fn vendor_helper_timeout_and_failures_leave_the_temperature_unknown() {
 
 #[test]
 fn module_cache_respects_freshness_and_rejects_future_timestamps() {
-    let fixture = prepared("module-cache");
+    let mut fixture = prepared("module-cache");
+    fixture.paths.modem_source = "mt5700".to_string();
     let now = platform::wall_now();
     fixture.modem_cache("43.6", now);
     let probe = StubProbe::new();
@@ -150,20 +151,39 @@ fn module_cache_respects_freshness_and_rejects_future_timestamps() {
 }
 
 #[test]
-fn stray_tmp_vendor_cache_files_are_ignored() {
-    let fixture = prepared("no-legacy-fallback");
-    let stray_dir = fixture.paths.lock_dir.parent().unwrap().join("tmp");
-    common::write(
-        &stray_dir.join("cache_base_info_1"),
-        "{\"data\":[{\"key\":\"temperature\",\"value\":\"38.9\"}]}\n",
-    );
+fn qmodem_mode_reads_only_vendor_cache_and_ignores_ring_snapshot() {
+    let mut fixture = prepared("qmodem-exclusive");
+    fixture.paths.modem_source = "qmodem".to_string();
+    let cache_file = fixture.paths.legacy_cache_dir.join("cache_base_info_1");
+    let now = platform::wall_now();
     let probe = StubProbe::new();
-    let sensors = h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, 1000);
-    assert_eq!(
-        sensors.value(SensorId::Module),
-        None,
-        "legacy /tmp cache files are never used as a fallback"
+
+    common::write(
+        &cache_file,
+        "{\"data\":[{\"key\":\"temperature\",\"unit\":\"C\",\"value\":\"-70\"}]}\n",
     );
+    assert_eq!(
+        h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, now).value(SensorId::Module),
+        None,
+        "-70 C out of range"
+    );
+
+    common::write(
+        &cache_file,
+        "{\"data\":[{\"key\":\"temperature\",\"unit\":\"C\",\"value\":\"38.9\"}]}\n",
+    );
+    // Even with a fresh mt5700 snapshot present, qmodem mode ignores it.
+    fixture.modem_cache("49.4", now);
+    let sensors = h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, now);
+    assert_eq!(sensors.value(SensorId::Module), Some(38));
+    assert_eq!(
+        sensors.get(SensorId::Module).unwrap().source.as_deref(),
+        Some("qmodem-cache")
+    );
+
+    let stale_now = now + fixture.paths.qmodem_cache_max_age + 10;
+    let sensors = h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, stale_now);
+    assert_eq!(sensors.value(SensorId::Module), None);
     assert_eq!(
         sensors.get(SensorId::Module).unwrap().state,
         h5000m_fancontrol::sensor::SensorState::Missing
@@ -172,8 +192,62 @@ fn stray_tmp_vendor_cache_files_are_ignored() {
 }
 
 #[test]
-fn mt5700d_ring_cache_roundtrip_drives_module_sensor_and_clears_on_missing() {
-    let fixture = prepared("ring-roundtrip");
+fn mt5700_mode_and_auto_detection_never_mix_the_other_plugins_cache() {
+    let mut fixture = prepared("exclusive-auto");
+    let cache_file = fixture.paths.legacy_cache_dir.join("cache_base_info_2");
+    let now = platform::wall_now();
+    let probe = StubProbe::new();
+    common::write(
+        &cache_file,
+        "{\"data\":[{\"key\":\"temperature\",\"value\":\"38.9\"}]}\n",
+    );
+
+    // Explicit mt5700 mode with no ring snapshot: QModem file must be ignored.
+    fixture.paths.modem_source = "mt5700".to_string();
+    let sensors = h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, now);
+    assert_eq!(sensors.value(SensorId::Module), None);
+    assert_eq!(
+        sensors.get(SensorId::Module).unwrap().state,
+        h5000m_fancontrol::sensor::SensorState::Missing
+    );
+
+    // Auto mode: mt5700d conffile present -> mt5700 chosen, QModem ignored.
+    fixture.paths.modem_source = "auto".to_string();
+    common::write(
+        &fixture.paths.mt5700_uci_config,
+        "config mt5700d 'config'\n",
+    );
+    assert_eq!(
+        h5000m_fancontrol::sensor::resolve_modem_source(&fixture.paths),
+        "mt5700"
+    );
+    assert_eq!(
+        h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, now).value(SensorId::Module),
+        None
+    );
+
+    // Auto mode: no mt5700d installed -> QModem chosen automatically.
+    std::fs::remove_file(&fixture.paths.mt5700_uci_config).unwrap();
+    assert_eq!(
+        h5000m_fancontrol::sensor::resolve_modem_source(&fixture.paths),
+        "qmodem"
+    );
+    assert_eq!(
+        h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, now).value(SensorId::Module),
+        Some(38)
+    );
+
+    // Explicit qmodem mode ignores mt5700 snapshot even when mt5700d also present.
+    fixture.paths.modem_source = "qmodem".to_string();
+    fixture.modem_cache("52.0", now);
+    let sensors = h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, now);
+    assert_eq!(sensors.value(SensorId::Module), Some(38));
+}
+
+#[test]
+fn mt5700_ring_cache_drives_module_sensor_when_mt5700_selected() {
+    let mut fixture = prepared("ring-selected");
+    fixture.paths.modem_source = "mt5700".to_string();
     let ring = &fixture.paths.mt5700_ring_cache;
     let now = 10_000u64;
     common::write(

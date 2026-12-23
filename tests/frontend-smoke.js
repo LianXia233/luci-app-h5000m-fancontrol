@@ -701,8 +701,15 @@ async function main() {
 		!!moduleRow && collect(moduleRow).filter((n) => n.tagName === 'TD').some((n) => n.textContent === 'No data'));
 	const versionMatch = source.match(/var FAN_UI_VERSION = '([^']+)'/);
 	const viewVersion = versionMatch ? versionMatch[1] : '';
+	view.status.sensors = savedSensors.map((item) => item.id === 'module'
+		? Object.assign({}, item, { status: 'ok', valid: true, value_c: 41, age_s: 2, source: 'qmodem-cache', error: null }) : item);
+	view.paint.call(view);
+	const moduleQmodemTexts = collect(barSvg[4]).filter((node) => node.tagName === 'TEXT').map((node) => node.textContent);
+	check('QModem vendor fallback with valid value renders temperature not No data',
+		moduleQmodemTexts.some((t) => String(t).indexOf('41') !== -1 && String(t).indexOf('°C') !== -1) && moduleQmodemTexts.indexOf('No data') === -1,
+		JSON.stringify(moduleQmodemTexts));
 	check('versioned view file matches FAN_UI_VERSION and folds stamp into L.env.resource_version',
-		path.basename(VIEW) === `fancontrol-${viewVersion}.js` && L.env.resource_version.indexOf('h5fan-3.4.0') !== -1 && L.env.resource_version.indexOf('luci-base-stamp') !== -1,
+		path.basename(VIEW) === `fancontrol-${viewVersion}.js` && L.env.resource_version.indexOf('h5fan-' + viewVersion) !== -1 && L.env.resource_version.indexOf('luci-base-stamp') !== -1,
 		L.env.resource_version);
 
 	view.status.sensors = savedSensors;

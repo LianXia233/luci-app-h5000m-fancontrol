@@ -354,7 +354,7 @@ function main() {
 
 	/* A complete header keeps msgfmt and LuCI's i18n tooling quiet. */
 	const header = [
-		'Project-Id-Version: luci-app-h5000m-fancontrol 3.4.0',
+		'Project-Id-Version: luci-app-h5000m-fancontrol 3.5.0',
 		'POT-Creation-Date: 2026-10-25 12:00+0800',
 		'PO-Revision-Date: 2026-10-25 12:00+0800',
 		'Last-Translator: \n',

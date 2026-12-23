@@ -7,9 +7,9 @@
 //! A missing or stale reading stays "unknown" and never becomes 0 degrees.
 
 use crate::config::{Settings, TempSource};
-use crate::paths::{list_dirs, read_trimmed, Paths};
+use crate::paths::{list_dirs, list_files, read_trimmed, Paths};
 use crate::platform::{self, BoundedRun};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub const TEMP_MIN_C: i32 = -40;
@@ -466,81 +466,261 @@ fn round_away_from_zero(value: f64) -> i32 {
     }
 }
 
+/// Resolve which modem plugin owns temperature on this router. `mt5700d`
+/// (luci-app-mt5700) and QModem are mutually exclusive packages, so exactly
+/// one source is read:
+/// - explicit `H5000M_FAN_MODEM_SOURCE` / `Paths::modem_source` (`mt5700` or
+///   `qmodem`) wins;
+/// - otherwise UCI `option modem_source` if set to one of them;
+/// - otherwise (`auto`) mt5700 is selected iff its package conffile or shared
+///   ring cache exists, else QModem is selected.
+pub fn resolve_modem_source(paths: &Paths) -> &'static str {
+    let env_or_path = paths.modem_source.trim().to_ascii_lowercase();
+    if env_or_path == "mt5700" || env_or_path == "mt5700d" {
+        return "mt5700";
+    }
+    if env_or_path == "qmodem" {
+        return "qmodem";
+    }
+    if let Ok(uci) = crate::uci::UciFile::read(paths) {
+        if let Some(value) = uci.setting("modem_source") {
+            let value = value.trim().to_ascii_lowercase();
+            if value == "mt5700" || value == "mt5700d" {
+                return "mt5700";
+            }
+            if value == "qmodem" {
+                return "qmodem";
+            }
+        }
+    }
+    if paths.mt5700_ring_cache.is_file() || paths.mt5700_uci_config.is_file() {
+        "mt5700"
+    } else {
+        "qmodem"
+    }
+}
+
 fn read_module_temperature(paths: &Paths, now: u64) -> SensorReading {
     let base = SensorReading::new(SensorId::Module, now);
-    let cache = &paths.module_cache;
-    if cache.is_file() {
-        let text = match std::fs::read_to_string(cache) {
-            Ok(text) => text,
-            Err(_) => {
-                return base.with_problem(
-                    SensorState::Failed,
-                    format!("{} is not readable", cache.display()),
-                );
-            }
-        };
-        let mut updated: Option<u64> = None;
-        let mut temperature: Option<f64> = None;
-        for line in text.lines() {
-            // The manager writes `key=value`; only an exact `temperature` key is
-            // a reading, `temperature_sensor` is metadata.
-            let Some(field) = line.split_once('=') else {
-                continue;
-            };
-            match field.0.trim() {
-                "updated" => updated = field.1.trim().parse::<u64>().ok(),
-                "temperature" => temperature = field.1.trim().parse::<f64>().ok(),
-                _ => {}
-            }
-        }
-        let (Some(updated), Some(temperature)) = (updated, temperature) else {
-            return base.with_problem(
-                SensorState::Invalid,
-                format!("{} has no usable temperature/updated pair", cache.display()),
-            );
-        };
-        if updated > now {
-            return base.with_problem(
-                SensorState::Stale,
-                format!(
-                    "{} timestamp {:?} s in the future",
-                    cache.display(),
-                    updated - now
-                ),
+    if resolve_modem_source(paths) == "qmodem" {
+        if let Some((value, path)) = read_qmodem_vendor_cache(paths, now) {
+            return base.with_value(
+                value,
+                "5G modem".to_string(),
+                "qmodem-cache".to_string(),
+                path.display().to_string(),
             );
         }
-        let age = now - updated;
-        if age > paths.module_cache_max_age {
-            return base.with_problem(
-                SensorState::Stale,
-                format!(
-                    "{} is {age} s old, limit is {} s",
-                    cache.display(),
-                    paths.module_cache_max_age
-                ),
-            );
-        }
-        if !(TEMP_MIN_C as f64..=TEMP_MAX_C as f64).contains(&temperature) {
-            return base.with_problem(
-                SensorState::Invalid,
-                format!("cached temperature {temperature} is out of range"),
-            );
-        }
-        return base.with_value(
-            round_away_from_zero(temperature),
-            "5G modem".to_string(),
-            "modem-cache".to_string(),
-            cache.display().to_string(),
+        return base.with_problem(
+            SensorState::Missing,
+            format!(
+                "QModem source selected: no fresh QModem cache in {} ({} s limit)",
+                paths.legacy_cache_dir.display(),
+                paths.qmodem_cache_max_age
+            ),
         );
     }
 
-    base.with_problem(
-        SensorState::Missing,
-        format!(
-            "no fresh mt5700d ring sample (expected {} every 90 s)",
-            paths.mt5700_ring_cache.display()
-        ),
-    )
+    // mt5700 source: read only our local snapshot of mt5700d's shared ring.
+    match read_ring_snapshot(paths, now) {
+        Ok(reading) => reading,
+        Err((state, reason)) => base.with_problem(state, reason),
+    }
+}
+
+fn read_qmodem_vendor_cache(paths: &Paths, now: u64) -> Option<(i32, PathBuf)> {
+    let mut candidates = list_files(&paths.legacy_cache_dir, "cache_base_info_");
+    candidates.extend(list_files(&paths.legacy_cache_dir, "cache_"));
+    candidates.retain(|path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .map(|name| name.starts_with("cache_") && name.contains("info"))
+            .unwrap_or(false)
+    });
+    let mut deduped: Vec<PathBuf> = Vec::new();
+    for path in candidates {
+        if !deduped.contains(&path) {
+            deduped.push(path);
+        }
+    }
+
+    // Newest file by mtime first, subject to QMODEM_CACHE_MAX_AGE (default 300 s).
+    let mut dated: Vec<(u64, PathBuf)> = Vec::new();
+    for path in deduped {
+        let Ok(meta) = std::fs::metadata(&path) else {
+            continue;
+        };
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if mtime == 0 {
+            continue;
+        }
+        if paths.qmodem_cache_max_age > 0
+            && (mtime > now.saturating_add(2)
+                || now.saturating_sub(mtime) > paths.qmodem_cache_max_age)
+        {
+            continue;
+        }
+        dated.push((mtime, path));
+    }
+    dated.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+
+    for (_, path) in dated {
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Some(raw) = extract_vendor_json_temperature(&text) else {
+            continue;
+        };
+        let Some(value) =
+            first_signed_integer(&raw).filter(|number| (TEMP_MIN_C..=TEMP_MAX_C).contains(number))
+        else {
+            continue;
+        };
+        return Some((value, path));
+    }
+    None
+}
+
+fn read_ring_snapshot(paths: &Paths, now: u64) -> Result<SensorReading, (SensorState, String)> {
+    let cache = &paths.module_cache;
+    if !cache.is_file() {
+        return Err((
+            SensorState::Missing,
+            format!("{} is missing", cache.display()),
+        ));
+    }
+    let text = std::fs::read_to_string(cache).map_err(|_| {
+        (
+            SensorState::Failed,
+            format!("{} is not readable", cache.display()),
+        )
+    })?;
+    let mut updated: Option<u64> = None;
+    let mut temperature: Option<f64> = None;
+    for line in text.lines() {
+        let Some(field) = line.split_once('=') else {
+            continue;
+        };
+        match field.0.trim() {
+            "updated" => updated = field.1.trim().parse::<u64>().ok(),
+            "temperature" => temperature = field.1.trim().parse::<f64>().ok(),
+            _ => {}
+        }
+    }
+    let (Some(updated), Some(temperature)) = (updated, temperature) else {
+        return Err((
+            SensorState::Invalid,
+            format!("{} has no usable temperature/updated pair", cache.display()),
+        ));
+    };
+    if updated > now {
+        return Err((
+            SensorState::Stale,
+            format!(
+                "{} timestamp {} s in the future",
+                cache.display(),
+                updated - now
+            ),
+        ));
+    }
+    let age = now - updated;
+    if age > paths.module_cache_max_age {
+        return Err((
+            SensorState::Stale,
+            format!(
+                "{} is {age} s old, limit is {} s",
+                cache.display(),
+                paths.module_cache_max_age
+            ),
+        ));
+    }
+    if !(TEMP_MIN_C as f64..=TEMP_MAX_C as f64).contains(&temperature) {
+        return Err((
+            SensorState::Invalid,
+            format!("cached temperature {temperature} is out of range"),
+        ));
+    }
+    Ok(SensorReading::new(SensorId::Module, now).with_value(
+        round_away_from_zero(temperature),
+        "5G modem".to_string(),
+        "modem-cache".to_string(),
+        cache.display().to_string(),
+    ))
+}
+
+/// Pull the quoted `value` that follows a `"key":"temperature"` member, stopping
+/// at the end of the enclosing object like the original sed expression did.
+pub fn extract_vendor_json_temperature(text: &str) -> Option<String> {
+    for line in text.lines() {
+        if let Some(value) = extract_from_line(line) {
+            return Some(value);
+        }
+    }
+    None
+}
+
+fn extract_from_line(line: &str) -> Option<String> {
+    let mut search = line;
+    loop {
+        let key_at = search.find("\"key\"")?;
+        let after_key = search[key_at + "\"key\"".len()..].trim_start();
+        let Some(after_colon) = after_key.strip_prefix(':') else {
+            search = &search[key_at + 1..];
+            continue;
+        };
+        let after_colon = after_colon.trim_start();
+        let Some(after_name) = after_colon.strip_prefix("\"temperature\"") else {
+            search = &search[key_at + 1..];
+            continue;
+        };
+        // The original pattern used `[^}]*`, so the value member has to live in
+        // the same object.
+        let segment = match after_name.find('}') {
+            Some(end) => &after_name[..end],
+            None => after_name,
+        };
+        let value_at = segment.find("\"value\"")?;
+        let after_value = segment[value_at + "\"value\"".len()..].trim_start();
+        let after_colon = after_value.strip_prefix(':')?.trim_start();
+        let mut chars = after_colon.chars();
+        if chars.next()? != '"' {
+            return None;
+        }
+        let captured: String = chars.take_while(|c| *c != '"').collect();
+        return Some(captured);
+    }
+}
+
+/// Leftmost `-?[0-9]+` match, which is what `grep -Eo | head -1` selected.
+pub fn first_signed_integer(text: &str) -> Option<i32> {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        let start = index;
+        let mut cursor = index;
+        if bytes[cursor] == b'-' {
+            cursor += 1;
+        }
+        let digits_start = cursor;
+        while cursor < bytes.len() && bytes[cursor].is_ascii_digit() {
+            cursor += 1;
+        }
+        if cursor > digits_start {
+            let token = &text[start..cursor];
+            if let Ok(value) = token.parse::<i32>() {
+                return Some(value);
+            }
+            index = cursor;
+            continue;
+        }
+        index = start + 1;
+    }
+    None
 }
 
 #[cfg(test)]
@@ -641,6 +821,31 @@ mod tests {
         assert_eq!(round_away_from_zero(43.5), 44);
         assert_eq!(round_away_from_zero(-0.6), -1);
         assert_eq!(round_away_from_zero(-0.4), 0);
+    }
+
+    #[test]
+    fn legacy_json_member_is_extracted() {
+        let line = r#"{"key" : "temperature", "unit":"C", "value" : "43.6" }"#;
+        assert_eq!(
+            extract_vendor_json_temperature(line).as_deref(),
+            Some("43.6")
+        );
+        assert_eq!(first_signed_integer("43.6"), Some(43));
+        assert_eq!(first_signed_integer("-12"), Some(-12));
+        assert_eq!(first_signed_integer("abc-12def"), Some(-12));
+        assert_eq!(first_signed_integer("no digits"), None);
+        assert_eq!(first_signed_integer("-x9"), Some(9));
+    }
+
+    #[test]
+    fn legacy_json_member_must_be_in_the_same_object() {
+        let split = r#"{"key":"temperature"}{"value":"43"}"#;
+        assert_eq!(extract_vendor_json_temperature(split), None);
+        let wrong_key = r#"{"key":"rssi","value":"43"}{"key":"temperature","value":"44"}"#;
+        assert_eq!(
+            extract_vendor_json_temperature(wrong_key).as_deref(),
+            Some("44")
+        );
     }
 
     #[test]
