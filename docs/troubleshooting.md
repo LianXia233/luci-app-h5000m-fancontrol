@@ -47,7 +47,7 @@ ls /sys/class/hwmon/hwmon*/pwm1
 ```sh
 cat /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp
 cat /sys/class/hwmon/hwmon*/name
-ls -l /var/run/mt5700m/temperature
+ls -l /var/run/h5000m-fancontrol/modem-temperature
 ```
 
 - CPU：需要某个 `thermal_zone*` 的 `type` 含 `cpu`/`soc`/`mt798`/`thermal`，或同名
@@ -55,17 +55,23 @@ ls -l /var/run/mt5700m/temperature
 - 射频：优先 hwmon（`mt799*`/`wifi`/`radio`）。只有该槽位为空时才会执行
   `iwpriv ra0|rai0 stat`；设备上没有 `iwpriv` 时页面会显示
   「iwpriv is not installed」并把它当作不可用，不影响其他传感器。
-- 5G 模组：读 `/var/run/mt5700m/temperature` 的 `temperature=` 与 `updated=`；
+- 5G 模组：读风扇插件自己的缓存文件
+  `/var/run/h5000m-fancontrol/modem-temperature` 中的 `temperature=` 与 `updated=`；
   超过 `H5000M_FAN_MT5700M_TEMP_MAX_AGE`（默认 60 秒）即判为过期，回退扫描
   `/tmp/cache_base_info_*`、`/tmp/cache_*info*`。**过期与缺失都不会被当成 0 °C**。
 - 模组温度一直缺失时，按顺序检查：
-  1. `ls /var/run/mt5700m/` —— 目录都不存在说明桥接还没写过一次；
-  2. `pgrep at-webserver-rust` —— 5G 模组管理器（luci-app-mt5700）必须在线，
-     控制器经它的 RPC（`127.0.0.1:$H5000M_FAN_MT5700M_RPC_PORT`，默认 8765）
-     发 `AT^CHIPTEMP?`；管理器未运行时模组传感器保持"缺失"，不影响其他传感器；
-  3. 手工验证通道：`echo '{"id":1,"method":"at","params":{"cmd":"AT^CHIPTEMP?"}}' |
-     nc 127.0.0.1 8765` 应返回 `^CHIPTEMP:` 开头的 12 个 0.1 ℃ 读数；
-  4. 端口非默认时用 `H5000M_FAN_MT5700M_RPC_PORT` 覆盖，设为 `0` 关闭桥接。
+  1. `ubus list | grep mt5700d` 与 `pgrep -a mt5700d` —— 最新版
+     `luci-app-mt5700` 的 Rust `mt5700d` 后端必须在线（3.3.0 起不再使用
+     `at-webserver` 的 TCP 8765 端口）；
+  2. 手工验证 ubus 通道：`ubus call mt5700d at '{"cmd":"AT^CHIPTEMP?"}'`，若
+     `mt5700d` 配置了 `ubus_auth_key`，加上参数：
+     `ubus call mt5700d at "{\"cmd\":\"AT^CHIPTEMP?\",\"auth_key\":\"$(uci -q get mt5700d.config.ubus_auth_key)\"}"`，
+     正常返回 JSON 中的 `data` 含 `^CHIPTEMP:` 与 12 个 0.1 ℃ 读数；
+  3. 检查本插件缓存文件是否生成：`cat /var/run/h5000m-fancontrol/modem-temperature`
+     应包含 `temperature=`、`updated=`、`source=ubus-mt5700d`（守护进程每 15 秒
+     在后台线程节流刷新一次）；
+  4. 如需临时关闭模组桥接，设置环境变量 `H5000M_FAN_MT5700_UBUS_OBJECT=0` 并重启
+     `h5000m-fancontrol` 服务；检查守护进程 stderr/syslog 中是否有 `ubus` 调用超时或鉴权失败记录。
 - 全部不可用时控制器会输出 `fail_pwm`（默认 255）散热，这是有意为之。
 
 ## 风扇转速和设定值不一致

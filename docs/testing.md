@@ -105,7 +105,9 @@ GitHub Actions 的 `ci.yml` 就是上面这些，分成 `rust`、`frontend`、`r
 - 六标签页实机渲染与交互：三卡片概览（涡轮风扇图、输出仪表、状态卡含控制
   温度/归因）、温度带五传感器（CPU/PHY/双射频/5G 模组）、LuCI 原生未保存
   更改指示器的暂存与应用。
-- 5G 模组温度桥接：`/var/run/mt5700m/temperature` 30 秒节流写入，模组传感器
+- 5G 模组温度桥接：通过 `ubus call mt5700d at`（携带 `ubus_auth_key`）在独立工作
+  线程 15 秒节流查询，原子写入插件自缓存
+  `/var/run/h5000m-fancontrol/modem-temperature`（60 秒新鲜度），模组传感器
   在状态契约与温度页实时显示。
 - 自动模式控制循环：多传感器取最大、目标/请求/寄存器回读一致、降速延迟、
   内核下限并列展示、logread 控制事件按 5 秒周期落盘。

@@ -1,5 +1,36 @@
 # Changelog
 
+## 3.3.0
+
+- **模组温度接入最新版 `luci-app-mt5700` 并自缓存**：移除旧的
+  `127.0.0.1:8765` TCP JSON-RPC 客户端，改为在独立 `h5fan-modem-temp` 工作线程中
+  通过 `ubus call mt5700d at`（`cmd=AT^CHIPTEMP?`，鉴权读取
+  `mt5700d.config.ubus_auth_key`，与 `websocket_auth_key` 严格区分）15 秒节流查询，
+  不阻塞风扇控制循环；4 秒超时与重叠请求合并。
+- 守护进程把最高有效结温原子写入**本插件自己的缓存文件**
+  `/var/run/h5000m-fancontrol/modem-temperature`（`temperature=`、`updated=`、
+  `source=ubus-mt5700d`），沿用 60 秒新鲜度上限；`mt5700d` 离线时模组温度自然过期，
+  不影响其余传感器。新增 `H5000M_FAN_MT5700_UBUS_OBJECT`、`H5000M_FAN_UBUS_BIN`、
+  `H5000M_FAN_MT5700_UCI_CONFIG`、`H5000M_FAN_MT5700_UBUS_KEY` 覆盖项。
+- **全量动态 SVG 与 UI/排版重构**：页面图标、标签圆点、开关滑轨、头部 Logo、八叶涡轮
+  风扇与进度环、实际/目标双仪表、5 路温度阈值条（含过期斜纹态）、控制曲线图（宽/窄双
+  视图、碰撞避让节点胶囊、悬停/触摸十字准星读数）、新增 Live output PWM 条与内核
+  trip 温度标尺全部使用 `createElementNS` 生成 SVG，无 emoji/伪元素图标。
+- **桌面/平板/手机与深浅主题适配**：栅格在 ≤1360px、≤1120px、≤900px、≤680px 分档
+  重排，手机端单列卡片、字段标签换行、标签栏横向滚动、表格隐藏次要列；配色基于 LuCI
+  主题变量与半透明表面色，支持深浅色主题与 `prefers-reduced-motion`。
+- **交互与显示缺陷修复**：
+  - 区分并标注「实际输出」与「目标输出」两个仪表，补上漏翻译的 `Applied output`；
+  - 修复「添加节点」每次固定插入 `25:0` 导致温度重复报错：改为最大温度间隔中点并插值；
+  - 预设单选按钮只创建一次 DOM，轮询只更新勾选状态与样式（不再丢失焦点），并补上切换预设时漏掉的 `markDirty` 与中文标签翻译；
+  - 曲线节点编辑器与原始文本框双向同步所选曲线，最少保留 2 个节点、上限 32 个，删除/添加按钮带 SVG 图标与禁用态；
+  - 表格统一改为 `<thead>`/`<tbody>` 结构；开关未勾选显示「已禁用」并配 SVG 状态轨道；
+  - 修复旧风扇胶囊文字重叠、曲线图图例/胶囊越界与窄屏缩放字号过小问题。
+- **测试与 CI**：前端冒烟测试扩充至 712 项；后端模组测试重写为模拟 `ubus` 二进制与
+  UCI `ubus_auth_key` 端到端用例；CI 的 `actions/setup-node` 工具链升级为 Node 24
+  （action 保持 `checkout@v7`、`setup-node@v7`、`upload-artifact@v7` 等 Node 24 原生版本）；
+  文档预览图更新为 3.3.0 真实渲染截图。
+
 ## CI 维护 (2026-11-12)
 
 > 仅记录流水线配置变更，不对应新的插件版本号。

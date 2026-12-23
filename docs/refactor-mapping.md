@@ -72,7 +72,7 @@ LuCI 保存 ──> h5000m-fancontrol apply        # 持锁则唤醒守护进程
 | 以太网 PHY | `hwmon` `name` 含 `mdio\|phy` | `sensor` | 同上 |
 | Wi-Fi 射频 1/2 | `hwmon` `name` 含 `mt799\|wifi\|radio`，前两个分别入 wifi1/wifi2 | `sensor` | 同上 |
 | 厂商射频回退 | 仅当对应槽位缺失：`timeout 1 iwpriv ra0/rai0 stat`，取 `CurrentTemperature`，只接受 ≤125 的纯数字 | `sensor` | 有界超时；`iwpriv` 缺失即跳过；不做无界 ioctl |
-| MT5700M 模组 | `/var/run/mt5700m/temperature` 的 `temperature=`（一位小数四舍五入，远离零）与 `updated=`，陈旧 >60s 丢弃；回退扫 `/tmp/cache_base_info_*`、`/tmp/cache_*info*` 的 `"key":"temperature"…"value":"NN"` | `sensor` | 陈旧→未知，绝非 0 °C |
+| MT5700M 模组 | 风扇插件自缓存 `/var/run/h5000m-fancontrol/modem-temperature` 的 `temperature=`（由 `ubus call mt5700d at` 查询 `AT^CHIPTEMP?` 最高有效结温写入）与 `updated=`，陈旧 >60s 丢弃；回退扫 `/tmp/cache_base_info_*`、`/tmp/cache_*info*` 的 `"key":"temperature"…"value":"NN"`（3.3.0 起由旧 8765 TCP RPC/共享缓存迁移至此） | `sensor` + `modem` | 陈旧→未知，绝非 0 °C |
 | 温度取值 | 纯整数（可带负号）；绝对值 >1000 视为 mK 除 1000；结果必须在 −40..150 | `sensor::read_temp_c` | 同一算法（含截断方向） |
 | 控制温度 | `cpu` 只看 CPU；`max` 依次比较 CPU、PHY、wifi1、wifi2、模组，严格 `>` 才替换（并列保首个） | `sensor::select_control_temp` | 并列取先者 |
 | 缺失表示 | shell 变量为空字符串 | `SensorReading::status` + JSON `null` | 未知 ≠ 0 |
