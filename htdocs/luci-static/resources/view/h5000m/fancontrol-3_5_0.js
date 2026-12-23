@@ -1945,6 +1945,21 @@ styleNode: function() {
 			'.h5fan-field-label small{font-size:11px;font-weight:400;line-height:1.4;color:var(--text-color-medium,#64748b)}',
 			'.h5fan-field-body{display:flex;flex-direction:column;gap:5px;min-width:0}',
 			'.h5fan-field input[type="text"],.h5fan-field input[type="number"],.h5fan-field select{width:100%;max-width:100%;min-height:36px;border-radius:9px;font-size:13px;padding:5px 10px;border:1px solid rgba(127,127,127,.24);background:var(--background-color-high,#fff);color:var(--text-color-high)}',
+			'.h5fan-select{position:relative;display:flex;flex-direction:column;min-width:0}',
+			'.h5fan-select-native{position:absolute!important;width:1px;height:1px;opacity:0;pointer-events:none;margin:0;padding:0;border:0;clip:rect(0 0 0 0);overflow:hidden}',
+			'.h5fan-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:36px;padding:6px 10px 6px 12px;border-radius:9px;border:1px solid rgba(127,127,127,.28);background:var(--background-color-high,#fff);color:var(--text-color-high,#1e293b);font:inherit;font-size:13px;font-weight:550;line-height:1.35;text-align:left;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease}',
+			'.h5fan-select-trigger:hover{border-color:rgba(14,165,233,.55)}',
+			'.h5fan-select-trigger[aria-expanded="true"]{border-color:#0ea5e9;box-shadow:0 0 0 3px rgba(14,165,233,.16)}',
+			'.h5fan-select-trigger:focus-visible{outline:2px solid rgba(14,165,233,.6);outline-offset:2px}',
+			'.h5fan-select-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+			'.h5fan-select-caret{width:16px;height:16px;flex:none;stroke:var(--text-color-medium,#64748b);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .16s ease,stroke .16s ease}',
+			'.h5fan-select-trigger[aria-expanded="true"] .h5fan-select-caret{transform:rotate(180deg);stroke:#0ea5e9}',
+			'.h5fan-select-menu{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;max-height:260px;overflow-y:auto;padding:4px;border-radius:10px;border:1px solid rgba(127,127,127,.22);background:var(--background-color-high,#fff);box-shadow:0 10px 28px rgba(15,23,42,.14),0 2px 6px rgba(15,23,42,.06)}',
+			'.h5fan-select-option{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:6px 9px;border:0;border-radius:7px;background:transparent;color:var(--text-color-high,#1e293b);font:inherit;font-size:13px;line-height:1.35;text-align:left;cursor:pointer;transition:background-color .12s ease,color .12s ease}',
+			'.h5fan-select-option:hover,.h5fan-select-option:focus-visible{background:rgba(14,165,233,.1);color:var(--text-color-high,#1e293b);outline:none}',
+			'.h5fan-select-option[aria-selected="true"]{background:rgba(14,165,233,.14);color:#0284c7;font-weight:650}',
+			'.h5fan-select-option[aria-selected="true"] .h5fan-select-mark{opacity:1}',
+			'.h5fan-select-mark{width:14px;height:14px;flex:none;stroke:#0284c7;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:0}',
 			'.h5fan-slider-row{display:flex;align-items:center;gap:10px;min-width:0}',
 			'.h5fan-slider-row input[type="range"]{flex:1;min-width:0;margin:0;accent-color:#0ea5e9}',
 			'.h5fan-slider-badge{min-width:66px;text-align:right;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-color-high)}',
@@ -2211,19 +2226,139 @@ field: function(key) {
 			body.appendChild(E('label', { 'class': 'h5fan-switch' }, [ checkbox, switchSvg, switchLabel ]));
 			this.widgetInput[key] = checkbox;
 		} else if (spec.kind === 'select') {
-			var select = E('select', { 'aria-label': _(spec.label) }, spec.choices.map(function(choice) {
+			var select = E('select', { 'class': 'h5fan-select-native', 'aria-label': _(spec.label), tabindex: '-1' }, spec.choices.map(function(choice) {
 				return E('option', { value: choice[0] }, [ _(choice[1]) ]);
 			}));
 			select.value = this.values[key];
 
-			select.addEventListener('change', L.bind(function() {
-				this.values[key] = select.value;
+			var text = E('span', { 'class': 'h5fan-select-text' });
+			var caret = svgEl('svg', {
+				viewBox: '0 0 16 16', 'class': 'h5fan-select-caret', 'aria-hidden': 'true', focusable: 'false'
+			}, [ svgEl('path', { d: 'M4 6l4 4 4-4' }) ]);
+			var trigger = E('button', {
+				type: 'button', 'class': 'h5fan-select-trigger',
+				'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': _(spec.label)
+			}, [ text, caret ]);
+
+			var labelFor = function(value) {
+				for (var i = 0; i < spec.choices.length; i++) {
+					if (spec.choices[i][0] === value)
+						return _(spec.choices[i][1]);
+				}
+				return String(value == null ? '' : value);
+			};
+
+			var options = [], menu = E('div', {
+				'class': 'h5fan-select-menu', role: 'listbox', 'hidden': 'hidden',
+				'aria-label': _(spec.label)
+			}, spec.choices.map(function(choice) {
+				var mark = svgEl('svg', {
+					viewBox: '0 0 16 16', 'class': 'h5fan-select-mark', 'aria-hidden': 'true', focusable: 'false'
+				}, [ svgEl('path', { d: 'M3.5 8.5l3 3 6-6' }) ]);
+				var item = E('button', {
+					type: 'button', 'class': 'h5fan-select-option', role: 'option',
+					'data-value': choice[0], 'aria-selected': 'false'
+				}, [ mark, E('span', {}, [ _(choice[1]) ]) ]);
+				options.push(item);
+				return item;
+			}));
+
+			var closeMenu = L.bind(function() {
+				menu.hidden = true;
+				menu.setAttribute('hidden', 'hidden');
+				trigger.setAttribute('aria-expanded', 'false');
+				if (this._selectOutsideClick) {
+					if (document.removeEventListener)
+						document.removeEventListener('click', this._selectOutsideClick);
+					this._selectOutsideClick = null;
+				}
+			}, this);
+
+			var openMenu = L.bind(function() {
+				(this.selectMenus || []).forEach(function(item) {
+					if (item !== closeMenu) item();
+				});
+				menu.hidden = false;
+				if (menu.removeAttribute)
+					menu.removeAttribute('hidden');
+				trigger.setAttribute('aria-expanded', 'true');
+				if (document.addEventListener) {
+					this._selectOutsideClick = function(ev) {
+						var target = ev && ev.target;
+						if (target && target !== trigger && target !== menu
+							&& !(menu.contains && menu.contains(target))
+							&& target.parentNode !== menu)
+							closeMenu();
+					};
+					document.addEventListener('click', this._selectOutsideClick);
+				}
+			}, this);
+
+			var syncSelect = L.bind(function() {
+				select.value = this.values[key];
+				text.textContent = labelFor(this.values[key]);
+				options.forEach(function(item) {
+					var active = item.getAttribute('data-value') === String(this.values[key]);
+					item.setAttribute('aria-selected', active ? 'true' : 'false');
+				}, this);
+			}, this);
+
+			var choose = L.bind(function(value) {
+				this.values[key] = value;
+				select.value = value;
+				syncSelect();
+				closeMenu();
 				this.afterChange(key);
 				this.validateOption(key, true);
 				this.markDirty();
-			}, this));
+			}, this);
 
-			body.appendChild(select);
+			options.forEach(function(item) {
+				item.addEventListener('click', function() {
+					choose(item.getAttribute('data-value'));
+				});
+				item.addEventListener('keydown', function(ev) {
+					var k = ev && ev.key, idx = options.indexOf(item);
+					if (k === 'ArrowDown' || k === 'ArrowUp') {
+						if (ev.preventDefault) ev.preventDefault();
+						options[(idx + (k === 'ArrowDown' ? 1 : options.length - 1)) % options.length].focus();
+					}
+					else if (k === 'Escape') {
+						closeMenu();
+						if (trigger.focus) trigger.focus();
+					}
+				});
+			});
+
+			trigger.addEventListener('click', function() {
+				if (trigger.getAttribute('aria-expanded') === 'true')
+					closeMenu();
+				else
+					openMenu();
+			});
+
+			trigger.addEventListener('keydown', function(ev) {
+				var k = ev && ev.key;
+				if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Enter' || k === ' ') {
+					if (ev.preventDefault) ev.preventDefault();
+					openMenu();
+					var active = options.filter(function(item) {
+						return item.getAttribute('aria-selected') === 'true';
+					})[0] || options[0];
+					if (active && active.focus) active.focus();
+				}
+				else if (k === 'Escape') {
+					closeMenu();
+				}
+			});
+
+			this.selectMenus = this.selectMenus || [];
+			this.selectMenus.push(closeMenu);
+			this.selectSync = this.selectSync || {};
+			this.selectSync[key] = syncSelect;
+			syncSelect();
+
+			body.appendChild(E('div', { 'class': 'h5fan-select' }, [ select, trigger, menu ]));
 			this.widgetInput[key] = select;
 		} else if (spec.kind === 'slider') {
 			var range = E('input', { type: 'range', min: spec.min, max: spec.max, step: '1' });
@@ -2395,6 +2530,8 @@ field: function(key) {
 		this.allBars = [];
 		this.widgetInput = {};
 		this.widgetError = {};
+		this.selectSync = {};
+		this.selectMenus = [];
 
 		TABS.forEach(function(tab) {
 			this.panes[tab.id] = E('div', {
@@ -3169,6 +3306,9 @@ render: function() {
 
 		if (this.switchLabels && this.switchLabels[key])
 			this.switchLabels[key].textContent = this.values[key] === '1' ? _('h5fan:Enabled') : _('h5fan:Disabled');
+
+		if (this.selectSync && this.selectSync[key])
+			this.selectSync[key]();
 
 		if (this.sliderLabels && this.sliderLabels[key]) {
 			var n = num(this.values[key]);

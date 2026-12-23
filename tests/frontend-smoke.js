@@ -84,6 +84,13 @@ function makeElement(name, namespace) {
 		return Object.prototype.hasOwnProperty.call(node.attributes, key) ? node.attributes[key] : null;
 	};
 
+	node.removeAttribute = function(key) {
+		delete node.attributes[key];
+
+		if (key === 'class')
+			node.className = '';
+	};
+
 	node.appendChild = function(child) {
 		if (typeof child === 'string')
 			child = makeTextNode(child);
@@ -565,7 +572,7 @@ async function main() {
 	view.widgetError = {};
 
 	Object.keys(view.values).forEach((key) => {
-		view.widgetInput[key] = { setAttribute() {} };
+		view.widgetInput[key] = view.widgetInput[key] || { setAttribute() {} };
 	});
 
 	check('interval above the maximum is rejected',
@@ -712,7 +719,44 @@ async function main() {
 		check('diagnostic strings are localized from the backend contract',
 		source.indexOf('localizeDiagText(thermal.basis)') !== -1 &&
 		source.indexOf('localizeDiagText(warning)') !== -1);
-check('versioned view file matches FAN_UI_VERSION and folds stamp into L.env.resource_version',
+	/* Custom dropdown visuals: theme-owned trigger, menu, option state and sync. */
+	const selectTriggers = collect(root).filter((node) => node.tagName === 'BUTTON' && hasClass(node, 'h5fan-select-trigger'));
+	const selectMenus = collect(root).filter((node) => hasClass(node, 'h5fan-select-menu'));
+	check('select fields render custom accessible dropdown controls',
+		selectTriggers.length === 3 && selectMenus.length === 3
+		&& selectTriggers.every((btn) => btn.attributes['aria-expanded'] === 'false')
+		&& selectMenus.every((menu) => menu.attributes.hidden !== undefined),
+		`${selectTriggers.length} triggers, ${selectMenus.length} menus`);
+	const modeTrigger = selectTriggers.filter((btn) => btn.attributes['aria-label'] === 'Operating mode')[0];
+	const modeMenu = selectMenus.filter((menu) => menu.attributes['aria-label'] === 'Operating mode')[0];
+	const modeOptions = collect(modeMenu).filter((node) => hasClass(node, 'h5fan-select-option'));
+	check('dropdown caret and option marks are real SVG elements',
+		collect(modeTrigger).some((n) => n.tagName === 'SVG' && hasClass(n, 'h5fan-select-caret'))
+		&& modeOptions.every((opt) => collect(opt).some((n) => n.tagName === 'SVG' && hasClass(n, 'h5fan-select-mark'))));
+	modeTrigger.listeners.click[0]();
+	check('trigger opens the menu via aria-expanded and hidden state',
+		modeTrigger.attributes['aria-expanded'] === 'true' && modeMenu.attributes.hidden === undefined);
+	const manualOption = modeOptions.filter((opt) => opt.attributes['data-value'] === 'manual')[0];
+	check('current option is marked selected',
+		modeOptions.filter((opt) => opt.attributes['aria-selected'] === 'true').length === 1
+		&& modeOptions.filter((opt) => opt.attributes['aria-selected'] === 'true')[0].attributes['data-value'] === 'auto');
+	manualOption.listeners.click[0]();
+	check('choosing an option updates value, trigger label, native select and closes menu',
+		view.values.mode === 'manual' && view.widgetInput.mode.value === 'manual'
+		&& collect(modeTrigger).some((n) => n.textContent === 'Manual')
+		&& manualOption.attributes['aria-selected'] === 'true'
+		&& modeTrigger.attributes['aria-expanded'] === 'false'
+		&& modeMenu.attributes.hidden !== undefined);
+	view.syncWidget('mode');
+	check('syncWidget restores custom dropdown label from values',
+		collect(modeTrigger).some((n) => n.textContent === 'Manual'));
+	view.values.mode = 'auto';
+	view.syncWidget('mode');
+	check('syncWidget restores default option and trigger text',
+		collect(modeTrigger).some((n) => n.textContent === 'Automatic')
+		&& modeOptions.filter((opt) => opt.attributes['aria-selected'] === 'true')[0].attributes['data-value'] === 'auto');
+
+	check('versioned view file matches FAN_UI_VERSION and folds stamp into L.env.resource_version',
 		path.basename(VIEW) === `fancontrol-${viewVersion.replace(/\./g, '_')}.js` && L.env.resource_version.indexOf('h5fan-' + viewVersion) !== -1 && L.env.resource_version.indexOf('luci-base-stamp') !== -1,
 		L.env.resource_version);
 
