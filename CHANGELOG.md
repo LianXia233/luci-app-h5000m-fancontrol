@@ -26,6 +26,10 @@
   - 曲线节点编辑器与原始文本框双向同步所选曲线，最少保留 2 个节点、上限 32 个，删除/添加按钮带 SVG 图标与禁用态；
   - 表格统一改为 `<thead>`/`<tbody>` 结构；开关未勾选显示「已禁用」并配 SVG 状态轨道；
   - 修复旧风扇胶囊文字重叠、曲线图图例/胶囊越界与窄屏缩放字号过小问题。
+- **SDK 打包构建修复**：最新 OpenWrt SNAPSHOT SDK 自带仅含宿主 std 的
+  `staging_dir/host/bin/cargo` 并导出 `CARGO` 环境变量；`src/Makefile` 忽略环境注入的
+  `CARGO`/`RUSTC` 并优先解析 `rustup which cargo` 及同工具链 `rustc`（命令行 `make CARGO=...`
+  显式覆盖仍生效），保证离线交叉编译拿到 `aarch64-unknown-linux-musl` std。
 - **测试与 CI**：前端冒烟测试扩充至 712 项；后端模组测试重写为模拟 `ubus` 二进制与
   UCI `ubus_auth_key` 端到端用例；CI 的 `actions/setup-node` 工具链升级为 Node 24
   （action 保持 `checkout@v7`、`setup-node@v7`、`upload-artifact@v7` 等 Node 24 原生版本）；

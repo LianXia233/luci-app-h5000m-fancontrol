@@ -17,10 +17,36 @@ ifeq ($(RUST_TARGET),)
 $(error h5000m-fancontrol: unsupported build architecture '$(ARCH)'; the H5000M firmware is aarch64 / mediatek-filogic)
 endif
 
-CARGO ?= $(shell command -v cargo 2>/dev/null)
-ifeq ($(CARGO),)
-$(error h5000m-fancontrol: cargo not found in PATH - install a Rust toolchain, e.g. via https://rustup.rs)
+# Recent OpenWrt SNAPSHOT SDKs export CARGO/RUSTC pointing at
+# staging_dir/host/bin/{cargo,rustc}, which only bundle host std and cannot
+# cross-compile musl targets. Ignore environment-injected CARGO/RUSTC (explicit
+# `make CARGO=...` command-line overrides still win) and resolve a rustup
+# toolchain cargo with its sibling rustc so the musl target std is found.
+ifeq ($(origin CARGO), environment)
+CARGO :=
 endif
+ifeq ($(origin RUSTC), environment)
+RUSTC :=
+endif
+
+ifeq ($(strip $(CARGO)),)
+CARGO := $(shell rustup which cargo 2>/dev/null)
+endif
+ifeq ($(strip $(CARGO)),)
+CARGO := $(shell command -v cargo 2>/dev/null)
+endif
+ifeq ($(strip $(CARGO)),)
+$(error h5000m-fancontrol: cargo not found via rustup or PATH - install a Rust toolchain, e.g. via https://rustup.rs)
+endif
+
+ifeq ($(strip $(RUSTC)),)
+ifeq ($(wildcard $(dir $(CARGO))rustc),)
+RUSTC := $(shell command -v rustc 2>/dev/null)
+else
+RUSTC := $(dir $(CARGO))rustc
+endif
+endif
+export RUSTC
 
 # luci.mk calls this Makefile as a plain sub-make with DESTDIR and the toolchain
 # variables only; the OpenWrt install helpers are not defined in that context.
