@@ -380,7 +380,11 @@ const L = {
 
 const window = {
 	location: { hash: '' },
-	addEventListener() {},
+	addEventListener(type, fn) {
+		this._listeners[type] = this._listeners[type] || [];
+		this._listeners[type].push(fn);
+	},
+	_listeners: {},
 	localStorage: {
 		store: {},
 		getItem(key) { return this.store[key] || null; },
@@ -477,6 +481,13 @@ async function main() {
 	check('the root pins its own stacking context',
 		/\.h5fan\{[^}]*position:relative[^}]*z-index:0[^}]*isolation:isolate/.test(
 			String(style.children.map((c) => c.textContent).join(''))));
+	const cssText = String(style.children.map((c) => c.textContent).join(''));
+	check('LuCI footer actions are normalized into normal flow on this page only',
+		cssText.indexOf('#view>.h5fan~.cbi-page-actions{position:static!important') !== -1);
+	check('responsive CSS provides sticky tabs and card-style mobile tables',
+		cssText.indexOf('.h5fan-tabs{position:sticky;') !== -1
+			&& cssText.indexOf('.h5fan-table td::before{content:attr(data-label)') !== -1
+			&& cssText.indexOf('@media(max-width:680px)') !== -1);
 
 	const tabs = nodes.filter((node) => node.attributes.role === 'tab');
 
@@ -623,6 +634,33 @@ async function main() {
 
 	/* Full dynamic SVG iconography and stateful controls. */
 	const hasClass = (node, cls) => String(node.attributes.class || node.className || '').indexOf(cls) > -1;
+
+	/* Responsive curve chart: tab switch and viewport resize rebuild and repaint immediately. */
+	const curveSvgNode = collect(panes.filter((p) => p.attributes['data-h5tab'] === 'curve')[0])
+		.filter((n) => n.tagName === 'SVG' && String(n.attributes.class || '').indexOf('h5fan-chart') !== -1)[0];
+	curveSvgNode.parentNode.clientWidth = 900;
+	view.selectTab('diagnostics', false);
+	curveSvgNode.parentNode.clientWidth = 500;
+	view.selectTab('curve', false);
+	const curvePathNow = () => collect(curveSvgNode).filter((n) => String(n.attributes.class || '').indexOf('h5fan-curve-line') !== -1)[0].attributes.d;
+	check('switching to the curve tab immediately applies narrow layout when visible width is narrow',
+		String(curveSvgNode.attributes.viewBox).indexOf('0 0 420 ') === 0 && curvePathNow().length > 10,
+		String(curveSvgNode.attributes.viewBox));
+
+	curveSvgNode.parentNode.clientWidth = 900;
+	(window._listeners.resize || []).forEach((fn) => fn());
+	check('resizing back to wide rebuilds and immediately repaints the curve path',
+		String(curveSvgNode.attributes.viewBox).indexOf('0 0 920 ') === 0 && curvePathNow().length > 10,
+		String(curveSvgNode.attributes.viewBox));
+	delete curveSvgNode.parentNode.clientWidth;
+	view.selectTab('diagnostics', false);
+
+	const monitorTds = collect(view.monitorBody).filter((n) => n.tagName === 'TD' && !n.attributes.colspan);
+	check('monitor table cells carry localized data-label attributes for mobile card layout',
+		monitorTds.length > 0 && monitorTds.every((td) => typeof td.attributes['data-label'] === 'string' && td.attributes['data-label'].length > 0));
+	const eventTds = collect(view.eventBody).filter((n) => n.tagName === 'TD' && !n.attributes.colspan);
+	check('event table cells carry localized data-label attributes when present',
+		eventTds.every((td) => typeof td.attributes['data-label'] === 'string' && td.attributes['data-label'].length > 0));
 	check('every tab carries a namespaced SVG icon',
 		tabs.every((tab) => collect(tab).some((node) => node.tagName === 'SVG' && hasClass(node, 'h5fan-icon'))));
 
