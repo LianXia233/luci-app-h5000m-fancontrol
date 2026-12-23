@@ -120,7 +120,8 @@ assert.ok(viewSrc.replace(/\u0027/g, String.fromCharCode(34)).includes("var FAN_
 assert.ok(entry.depends.acl.includes("luci-app-h5000m-fancontrol"), "menu must depend on the ACL");
 assert.deepStrictEqual(Object.keys(entry.depends.uci), ["h5000m_fancontrol"]);
 const po = fs.readFileSync("po/zh_Hans/h5000m-fancontrol.po", "utf8");
-assert.ok(po.includes(`msgid "${entry.title}"\nmsgstr "`),
+const q = String.fromCharCode(34);
+assert.ok(po.includes("msgid " + q + entry.title + q + "\nmsgstr " + q),
 	"the bare menu title must be translated for the theme menu");
 ' || fail 'the LuCI menu entry changed unexpectedly'
 
