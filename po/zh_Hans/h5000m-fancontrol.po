@@ -190,10 +190,6 @@ msgid "h5fan:Disabled"
 msgstr "已禁用"
 
 msgid ""
-"h5fan:Drag chart handles, double-click the chart to add a point, or use the sliders and steppers. Adjacent temperatures never cross."
-msgstr "支持拖动图表圆点、双击图表加点或使用滑块与加减按钮调整；相邻节点温度自动保持严格递增，不会交叉。"
-
-msgid ""
 "h5fan:Drag handles on the chart or double-click empty space to add a point; the controls below update live. Changes apply only after Save."
 msgstr "可直接拖动图表上的圆点手柄，或双击图表空白处添加节点；下方控件实时联动，保存后生效。"
 
@@ -420,7 +416,7 @@ msgid "h5fan:Operating mode"
 msgstr "运行模式"
 
 msgid "h5fan:Output %"
-msgstr "输出百分比"
+msgstr "输出 %"
 
 msgid "h5fan:Output short"
 msgstr "输出"
@@ -649,6 +645,10 @@ msgstr "温度 %s °C 超出支持的 150 °C。"
 
 msgid "h5fan:Temperature (°C)"
 msgstr "温度（°C）"
+
+msgid ""
+"h5fan:Temperature curves used by the Quiet, Balanced and Performance profiles. Expand the raw string only for direct text editing."
+msgstr "静音、均衡与性能档位使用的预设温度曲线；如需直接文本编辑，可展开各卡片底部的原始字符串。"
 
 msgid "h5fan:Temperature hysteresis"
 msgstr "温度滞回"

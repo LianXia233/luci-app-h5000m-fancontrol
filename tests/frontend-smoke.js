@@ -722,11 +722,12 @@ async function main() {
 
 	const nodeCards = () => collect(view.nodeList).filter((n) => n.tagName === 'DIV' && n.attributes['data-node-index'] !== undefined && hasClass(n, 'h5fan-node-card'));
 	const rangeInputs = (cls) => collect(view.nodeList).filter((n) => n.tagName === 'INPUT' && hasClass(n, cls));
-	check('curve editor renders visual node cards with dual range sliders and steppers',
+	check('curve editor renders compact node rows with temperature and output sliders plus numeric inputs',
 		nodeCards().length === view.editorPoints.length
 			&& rangeInputs('h5fan-temp-range').length === view.editorPoints.length
 			&& rangeInputs('h5fan-pct-range').length === view.editorPoints.length
-			&& nodeCards().every((c) => collect(c).filter((n) => n.tagName === 'BUTTON' && hasClass(n, 'h5fan-step-btn')).length === 4));
+			&& nodeCards().every((c) => collect(c).filter((n) => n.tagName === 'INPUT' && n.attributes.type === 'number').length === 2
+				&& collect(c).some((n) => n.tagName === 'BUTTON' && hasClass(n, 'h5fan-icon-btn'))));
 	const rawDetails = collect(root).filter((n) => n.tagName === 'DETAILS' && hasClass(n, 'h5fan-raw-details'));
 	check('raw curve string is tucked inside a collapsed advanced details block',
 		rawDetails.length >= 1 && rawDetails.every((n) => n.attributes.open === undefined)
@@ -738,6 +739,17 @@ async function main() {
 				&& collect(p).some((n) => hasClass(n, 'h5fan-mini-pill')))
 			&& [ 'curve_silent', 'curve_balanced', 'curve_performance' ].every((key) =>
 				rawDetails.some((d) => collect(d).some((n) => n === view.widgetInput[key]))));
+	const presetGrids = collect(view.panes.system).filter((n) => hasClass(n, 'h5fan-preset-grid'));
+	check('preset curves live in a dedicated full-width grid panel below sampling and effective panels',
+		presetGrids.length === 1 && presetGrids[0].parentNode && hasClass(presetGrids[0].parentNode, 'h5fan-span12')
+			&& presetGrids[0].parentNode !== view.panes.system.firstChild);
+	view.selectTab('curve', false);
+	check('root tracks active tab id for contextual save-bar visibility',
+		view.rootNode.attributes['data-h5tab'] === 'curve');
+	view.selectTab('overview', false);
+	const curveSummary = view.curveSummaryGrid ? collect(view.curveSummaryGrid).filter((n) => n.attributes['class'] === 'h5fan-kv') : [];
+	check('curve plot panel shows live curve summary cards beneath the chart',
+		curveSummary.length === 4 && !!view.curveSummaryGrid.parentNode && hasClass(view.curveSummaryGrid.parentNode, 'h5fan-curve-plot-panel'), 'len=' + curveSummary.length + ' parent=' + (view.curveSummaryGrid && view.curveSummaryGrid.parentNode && view.curveSummaryGrid.parentNode.className));
 	const firstCardBefore = view.nodeControls[0].card;
 	const pctSlider = view.nodeControls[1].pctRange;
 	pctSlider.value = '70';

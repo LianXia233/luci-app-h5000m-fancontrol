@@ -34,10 +34,10 @@ function unescape(text) {
 		.replace(/\\\\/g, '\\');
 }
 
-/* Collect the argument of every _('...') call in the view. */
+/* Collect literal arguments of _('...') / xlate('...') calls in the view. */
 function extractMsgids(source) {
 	const found = new Set();
-	const pattern = /_\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g;
+	const pattern = /(?:\b_|\bxlate)\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g;
 	let match;
 
 	while ((match = pattern.exec(source)) !== null)

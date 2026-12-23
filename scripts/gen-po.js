@@ -163,7 +163,7 @@ const zh = {
 	'Nothing was saved. Please correct:': '未保存任何更改，请先修正：',
 	'Only used in automatic mode.': '仅在自动模式下使用。',
 	'Operating mode': '运行模式',
-	'Output %': '输出百分比',
+	'Output %': '输出 %',
 	'Output %d%%': '输出 %d%%',
 	Outputs: '输出',
 	Overview: '总览',
@@ -173,6 +173,7 @@ const zh = {
 	'Pick one of the listed values.': '请从候选值中选择。',
 	'Please confirm': '请确认',
 	'Preset curves': '预设曲线',
+	'Temperature curves used by the Quiet, Balanced and Performance profiles. Expand the raw string only for direct text editing.': '静音、均衡与性能档位使用的预设温度曲线；如需直接文本编辑，可展开各卡片底部的原始字符串。',
 	'Preset used by the Balanced profile.': '均衡档所使用的预设曲线。',
 	'Preset used by the Performance profile.': '性能档所使用的预设曲线。',
 	'Preset used by the Quiet profile. Restore defaults puts this line back.':
