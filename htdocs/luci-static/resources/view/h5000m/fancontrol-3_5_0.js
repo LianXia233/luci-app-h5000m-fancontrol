@@ -30,6 +30,46 @@ var FAN_UI_VERSION = '3.5.0';
 var SVG_NS = 'http://www.w3.org/2000/svg';
 
 /*
+ * Localize backend-generated diagnostic strings without changing the status
+ * JSON contract. Namespaced msgids avoid colliding with LuCI base catalogue
+ * keys (sfh_hash) that would otherwise overwrite our translations.
+ */
+function localizeDiagText(text) {
+	var value = String(text == null ? '' : text);
+	var match;
+	if ((match = value.match(/^conservative fallback thresholds \((\d+)\/(\d+)\/(\d+) C\) selected state (\d+)$/)))
+		return _('h5fan:conservative fallback thresholds (%1$s/%2$s/%3$s C) selected state %4$s')
+			.format(match[1], match[2], match[3], match[4]);
+	if ((match = value.match(/^kernel cooling maps selected state (\d+)$/)))
+		return _('h5fan:kernel cooling maps selected state %1$s').format(match[1]);
+	if ((match = value.match(/^exclusive control, CPU at (\d+) C raised the emergency state to (\d+)$/)))
+		return _('h5fan:exclusive control, CPU at %1$s C raised the emergency state to %2$s')
+			.format(match[1], match[2]);
+	if ((match = value.match(/^thermal zone (.+) is using the user_space governor; CPU throttling is not being applied$/)))
+		return _('h5fan:thermal zone %1$s is using the user_space governor; CPU throttling is not being applied')
+			.format(match[1]);
+
+	var fixed = {
+		'no pwm-fan cooling device; kernel floor unknown':
+			_('h5fan:no pwm-fan cooling device; kernel floor unknown'),
+		'exclusive control with no CPU reading: emergency state 3, full output':
+			_('h5fan:exclusive control with no CPU reading: emergency state 3, full output'),
+		'exclusive control; no kernel cooling map demands an output':
+			_('h5fan:exclusive control; no kernel cooling map demands an output'),
+		'no CPU reading while the kernel shares fan control: full output':
+			_('h5fan:no CPU reading while the kernel shares fan control: full output'),
+		'no cpufreq cooling device is registered':
+			_('h5fan:no cpufreq cooling device is registered'),
+		'no CPU thermal zone could be inspected':
+			_('h5fan:no CPU thermal zone could be inspected'),
+		'no hot or critical trip is declared in the devicetree':
+			_('h5fan:no hot or critical trip is declared in the devicetree')
+	};
+	return fixed[value] ? _(fixed[value]) : value;
+}
+
+
+/*
  * LuCI version cache stamp: fold this UI release into resource_version so
  * locally required assets carry a fresh cache key. The primary cache-buster
  * for this single-file view is the versioned view filename itself
@@ -56,101 +96,101 @@ var BANDS = {
 };
 
 var SENSOR_SLOTS = [
-	{ id: 'cpu', title: 'CPU', icon: 'cpu', band: BANDS.cpu },
-	{ id: 'phy', title: 'Ethernet PHY', icon: 'ethernet', band: BANDS.phy },
-	{ id: 'wifi1', title: 'Wi-Fi radio 1', icon: 'wifi', band: BANDS.radio },
-	{ id: 'wifi2', title: 'Wi-Fi radio 2', icon: 'wifi', band: BANDS.radio },
-	{ id: 'module', title: '5G modem', icon: 'modem', band: BANDS.modem }
+	{ id: 'cpu', title: 'h5fan:CPU', icon: 'cpu', band: BANDS.cpu },
+	{ id: 'phy', title: 'h5fan:Ethernet PHY', icon: 'ethernet', band: BANDS.phy },
+	{ id: 'wifi1', title: 'h5fan:Wi-Fi radio 1', icon: 'wifi', band: BANDS.radio },
+	{ id: 'wifi2', title: 'h5fan:Wi-Fi radio 2', icon: 'wifi', band: BANDS.radio },
+	{ id: 'module', title: 'h5fan:5G modem', icon: 'modem', band: BANDS.modem }
 ];
 
 var TABS = [
-	{ id: 'overview', label: 'Overview', icon: 'dashboard' },
-	{ id: 'control', label: 'Fan control', icon: 'sliders' },
-	{ id: 'curve', label: 'Fan curve', icon: 'curve' },
-	{ id: 'monitor', label: 'Temperature', icon: 'thermo' },
-	{ id: 'system', label: 'Settings', icon: 'settings' },
-	{ id: 'diagnostics', label: 'Diagnostics', icon: 'shield' }
+	{ id: 'overview', label: 'h5fan:Overview', icon: 'dashboard' },
+	{ id: 'control', label: 'h5fan:Fan control', icon: 'sliders' },
+	{ id: 'curve', label: 'h5fan:Fan curve', icon: 'curve' },
+	{ id: 'monitor', label: 'h5fan:Temperature', icon: 'thermo' },
+	{ id: 'system', label: 'h5fan:Settings', icon: 'settings' },
+	{ id: 'diagnostics', label: 'h5fan:Diagnostics', icon: 'shield' }
 ];
 
 var OPTIONS = {
 	enabled: {
 		kind: 'switch', tab: 'control', policy: true, def: '1',
-		label: 'Enable enhanced controller',
-		hint: 'When disabled the fan follows the kernel thermal policy only; CPU throttling and over-temperature protection are unaffected.',
-		choices: [['1', 'Enabled'], ['0', 'Disabled']]
+		label: 'h5fan:Enable enhanced controller',
+		hint: 'h5fan:When disabled the fan follows the kernel thermal policy only; CPU throttling and over-temperature protection are unaffected.',
+		choices: [['1', 'h5fan:Enabled'], ['0', 'h5fan:Disabled']]
 	},
 	mode: {
 		kind: 'select', tab: 'control', policy: true, def: 'auto',
-		label: 'Operating mode',
-		hint: 'Automatic uses the fan curve, Manual keeps a fixed output, Kernel protection only leaves the fan to the kernel.',
-		choices: [['auto', 'Automatic'], ['manual', 'Manual'], ['kernel', 'Kernel protection only']]
+		label: 'h5fan:Operating mode',
+		hint: 'h5fan:Automatic uses the fan curve, Manual keeps a fixed output, Kernel protection only leaves the fan to the kernel.',
+		choices: [['auto', 'h5fan:Automatic'], ['manual', 'h5fan:Manual'], ['kernel', 'h5fan:Kernel protection only']]
 	},
 	curve: {
 		kind: 'select', tab: 'control', policy: true, def: 'balanced',
-		label: 'Cooling profile',
-		hint: 'Only used in automatic mode.',
-		choices: [['silent', 'Quiet'], ['balanced', 'Balanced'], ['performance', 'Performance'], ['custom', 'Custom']]
+		label: 'h5fan:Cooling profile',
+		hint: 'h5fan:Only used in automatic mode.',
+		choices: [['silent', 'h5fan:Quiet'], ['balanced', 'h5fan:Balanced'], ['performance', 'h5fan:Performance'], ['custom', 'h5fan:Custom']]
 	},
 	manual_pwm: {
 		kind: 'slider', tab: 'control', policy: true, def: '160', min: 0, max: 255, unit: '0-255',
-		label: 'Manual PWM output',
-		hint: 'The kernel safety floor can still raise the effective output above this value.'
+		label: 'h5fan:Manual PWM output',
+		hint: 'h5fan:The kernel safety floor can still raise the effective output above this value.'
 	},
 	start_pwm: {
 		kind: 'number', tab: 'control', policy: true, def: '192', min: 80, max: 255, unit: '0-255',
-		label: 'Startup boost PWM',
-		hint: 'Short high pulse written only when the fan is standing still.'
+		label: 'h5fan:Startup boost PWM',
+		hint: 'h5fan:Short high pulse written only when the fan is standing still.'
 	},
 	start_boost_ms: {
 		kind: 'number', tab: 'control', policy: true, def: '700', min: 0, max: 3000, unit: 'ms',
-		label: 'Startup boost duration',
-		hint: 'Set 0 to disable the boost.'
+		label: 'h5fan:Startup boost duration',
+		hint: 'h5fan:Set 0 to disable the boost.'
 	},
 	temp_source: {
 		kind: 'select', tab: 'system', policy: true, def: 'max',
-		label: 'Control temperature',
-		hint: 'The hottest option considers CPU, Ethernet PHY, both radios and the 5G modem cache.',
-		choices: [['max', 'Hottest valid sensor'], ['cpu', 'CPU only']]
+		label: 'h5fan:Control temperature',
+		hint: 'h5fan:The hottest option considers CPU, Ethernet PHY, both radios and the 5G modem cache.',
+		choices: [['max', 'h5fan:Hottest valid sensor'], ['cpu', 'h5fan:CPU only']]
 	},
 	interval: {
 		kind: 'number', tab: 'system', policy: true, def: '5', min: 2, max: 60, unit: 's',
-		label: 'Sampling interval',
-		hint: 'Seconds between control decisions. The page refreshes independently of this.'
+		label: 'h5fan:Sampling interval',
+		hint: 'h5fan:Seconds between control decisions. The page refreshes independently of this.'
 	},
 	hysteresis: {
 		kind: 'number', tab: 'system', policy: true, def: '2', min: 0, max: 10, unit: '°C',
-		label: 'Temperature hysteresis',
-		hint: 'Extra degrees applied when slowing down, so the fan does not oscillate around a curve point.'
+		label: 'h5fan:Temperature hysteresis',
+		hint: 'h5fan:Extra degrees applied when slowing down, so the fan does not oscillate around a curve point.'
 	},
 	down_delay: {
 		kind: 'number', tab: 'system', policy: true, def: '30', min: 0, max: 300, unit: 's',
-		label: 'Spin-down delay',
-		hint: 'Hold the current output this long before slowing down. Speed-ups stay immediate.'
+		label: 'h5fan:Spin-down delay',
+		hint: 'h5fan:Hold the current output this long before slowing down. Speed-ups stay immediate.'
 	},
 	fail_pwm: {
 		kind: 'number', tab: 'system', policy: true, def: '255', min: 192, max: 255, unit: '0-255',
-		label: 'Failsafe output',
-		hint: 'Used when no sensor or no usable curve is available; the range keeps it above 75%.'
+		label: 'h5fan:Failsafe output',
+		hint: 'h5fan:Used when no sensor or no usable curve is available; the range keeps it above 75%.'
 	},
 	curve_custom: {
 		kind: 'curve', tab: 'curve', policy: true, def: '20:0,40:50,55:60,70:75,85:90,95:100',
-		label: 'Custom curve',
-		hint: 'Comma separated temperature:percent pairs, temperatures strictly increasing.'
+		label: 'h5fan:Custom curve',
+		hint: 'h5fan:Comma separated temperature:percent pairs, temperatures strictly increasing.'
 	},
 	curve_silent: {
 		kind: 'curve', tab: 'system', policy: true, def: '20:0,35:0,40:50,55:50,70:60,85:75,95:100',
-		label: 'Quiet curve',
-		hint: 'Preset used by the Quiet profile. Restore defaults puts this line back.'
+		label: 'h5fan:Quiet curve',
+		hint: 'h5fan:Preset used by the Quiet profile. Restore defaults puts this line back.'
 	},
 	curve_balanced: {
 		kind: 'curve', tab: 'system', policy: true, def: '20:0,35:0,40:50,55:60,70:75,85:90,95:100',
-		label: 'Balanced curve',
-		hint: 'Preset used by the Balanced profile.'
+		label: 'h5fan:Balanced curve',
+		hint: 'h5fan:Preset used by the Balanced profile.'
 	},
 	curve_performance: {
 		kind: 'curve', tab: 'system', policy: true, def: '20:0,30:60,45:70,60:82,75:92,85:100',
-		label: 'Performance curve',
-		hint: 'Preset used by the Performance profile.'
+		label: 'h5fan:Performance curve',
+		hint: 'h5fan:Preset used by the Performance profile.'
 	}
 };
 
@@ -198,17 +238,17 @@ function dash(value) {
 }
 
 function formatTemp(value) {
-	return known(value) ? _('%s °C').format(value) : _('Unknown');
+	return known(value) ? _('h5fan:%s °C').format(value) : _('h5fan:Unknown');
 }
 
 function formatAge(seconds) {
 	if (!known(seconds))
-		return _('Never sampled');
+		return _('h5fan:Never sampled');
 
 	if (seconds <= 1)
-		return _('Just now');
+		return _('h5fan:Just now');
 
-	return _('Last %s s ago').format(seconds);
+	return _('h5fan:Last %s s ago').format(seconds);
 }
 
 function formatClock(seconds) {
@@ -240,31 +280,31 @@ function parseCurve(spec) {
 		var parts = token.split(':');
 
 		if (parts.length !== 2)
-			return { points: [], error: _('Write each point as temperature:percent, for example 40:50.') };
+			return { points: [], error: _('h5fan:Write each point as temperature:percent, for example 40:50.') };
 
 		if (!isUInt(parts[0]) || !isUInt(parts[1]))
-			return { points: [], error: _('%s is not a pair of whole numbers.').format(token) };
+			return { points: [], error: _('h5fan:%s is not a pair of whole numbers.').format(token) };
 
 		var temp = parseInt(parts[0], 10), percent = parseInt(parts[1], 10);
 
 		if (temp > 150)
-			return { points: [], error: _('Temperature %s °C is above the supported 150 °C.').format(temp) };
+			return { points: [], error: _('h5fan:Temperature %s °C is above the supported 150 °C.').format(temp) };
 
 		if (percent > 100)
-			return { points: [], error: _('Percentage %s is above 100%.').format(percent) };
+			return { points: [], error: _('h5fan:Percentage %s is above 100%.').format(percent) };
 
 		if (previous !== null && temp <= previous)
-			return { points: [], error: _('Temperature %s °C does not rise above %s °C.').format(temp, previous) };
+			return { points: [], error: _('h5fan:Temperature %s °C does not rise above %s °C.').format(temp, previous) };
 
 		points.push({ temp: temp, percent: percent });
 		previous = temp;
 	}
 
 	if (points.length < 2)
-		return { points: points, error: _('The curve needs at least two points.') };
+		return { points: points, error: _('h5fan:The curve needs at least two points.') };
 
 	if (points.length > 32)
-		return { points: points, error: _('The curve accepts at most 32 points.') };
+		return { points: points, error: _('h5fan:The curve accepts at most 32 points.') };
 
 	return { points: points, error: null };
 }
@@ -681,9 +721,9 @@ function mountFanDiagram() {
 
 	var svg = svgEl('svg', {
 		viewBox: '0 0 360 350', 'class': 'h5fan-fan', role: 'img',
-		'aria-label': _('Schematic fan. The animation follows the applied controller output and is not a measured shaft speed.')
+		'aria-label': _('h5fan:Schematic fan. The animation follows the applied controller output and is not a measured shaft speed.')
 	}, [
-		svgEl('title', {}, [ _('Fan diagram') ]),
+		svgEl('title', {}, [ _('h5fan:Fan diagram') ]),
 		svgEl('desc', {}, [ 'Schematic animation following applied output; not a measured shaft speed.' ]),
 		defs,
 		svgEl('circle', { cx: CX, cy: CY, r: '154', 'class': 'h5fan-fan-outer-ring' }),
@@ -720,24 +760,24 @@ function mountFanDiagram() {
 		var shown = known(fan.pwm_value) ? fan.pwm_value : (applied !== null ? applied : fan.requested_pwm);
 		var percent = (shown === null || shown === undefined) ? null : percentOfPwm(shown);
 		var hasOutput = percent !== null;
-		var tone = 'ok', stateClass = 'is-live', label = _('Running');
+		var tone = 'ok', stateClass = 'is-live', label = _('h5fan:Running');
 
 		if (health === 'failsafe' || fan.fault) {
-			tone = 'fail'; stateClass = 'is-fault'; label = _('Failsafe');
+			tone = 'fail'; stateClass = 'is-fault'; label = _('h5fan:Failsafe');
 		} else if (health === 'error') {
-			tone = 'fail'; stateClass = 'is-fault'; label = _('Error');
+			tone = 'fail'; stateClass = 'is-fault'; label = _('h5fan:Error');
 		} else if (health === 'stopped') {
-			tone = 'idle'; stateClass = 'is-idle'; label = _('Stopped');
+			tone = 'idle'; stateClass = 'is-idle'; label = _('h5fan:Stopped');
 		} else if (fan.holding || (known(fan.down_delay_remaining_s) && fan.down_delay_remaining_s > 0)) {
-			tone = 'warn'; stateClass = 'is-holding'; label = _('Holding');
+			tone = 'warn'; stateClass = 'is-holding'; label = _('h5fan:Holding');
 		} else if (fan.mode === 'manual' || (data.settings && data.settings.mode === 'manual')) {
-			tone = 'info'; stateClass = 'is-manual'; label = _('Manual');
+			tone = 'info'; stateClass = 'is-manual'; label = _('h5fan:Manual');
 		} else if (percent === 0) {
-			tone = 'idle'; stateClass = 'is-stopped'; label = _('Stopped');
+			tone = 'idle'; stateClass = 'is-stopped'; label = _('h5fan:Stopped');
 		}
 
 		svg.setAttribute('class', 'h5fan-fan ' + stateClass + ' tone-' + tone);
-		svg.setAttribute('aria-label', _('Fan output %1$s, %2$s').format(hasOutput ? String(percent) + '%' : _('Unknown'), label));
+		svg.setAttribute('aria-label', _('h5fan:Fan output %1$s, %2$s').format(hasOutput ? String(percent) + '%' : _('h5fan:Unknown'), label));
 
 		if (hasOutput) {
 			applyRing(percent / 100);
@@ -836,7 +876,7 @@ function mountGauge(label) {
 	value.style.strokeDasharray = '0 100';
 
 	var number = svgEl('text', { x: CX, y: '90', 'text-anchor': 'middle', 'class': 'h5fan-gauge-num' }, [ '—' ]);
-	var sub = svgEl('text', { x: CX, y: '112', 'text-anchor': 'middle', 'class': 'h5fan-gauge-sub' }, [ _('of full speed') ]);
+	var sub = svgEl('text', { x: CX, y: '112', 'text-anchor': 'middle', 'class': 'h5fan-gauge-sub' }, [ _('h5fan:of full speed') ]);
 
 	var svg = svgEl('svg', {
 		viewBox: '0 0 180 142', 'class': 'h5fan-gauge', role: 'img', 'aria-label': label
@@ -867,7 +907,7 @@ function mountGauge(label) {
 		value.setAttribute('stroke-dasharray', dash);
 		value.style.strokeDasharray = dash;
 		number.textContent = pct === null ? '—' : String(pct) + '%';
-		sub.textContent = detail || (pct === null ? _('No output reading') : _('of full speed'));
+		sub.textContent = detail || (pct === null ? _('h5fan:No output reading') : _('h5fan:of full speed'));
 		svg.setAttribute('aria-label', label + ': ' + number.textContent);
 	};
 
@@ -944,7 +984,7 @@ function mountTempBar(slot) {
 		var width = has ? (INNER * clamp((val - bandMin) / span, 0, 1)) : 0;
 		var statusText = _(stateName(status));
 
-		valueText.textContent = has ? formatTemp(val) : (status === 'missing' ? _('No data') : (status === 'stale' ? _('Stale') : _('Unknown')));
+		valueText.textContent = has ? formatTemp(val) : (status === 'missing' ? _('h5fan:No data') : (status === 'stale' ? _('h5fan:Stale') : _('h5fan:Unknown')));
 		valueText.setAttribute('class', 'h5fan-bar-value is-' + tone);
 
 		fill.setAttribute('width', has ? width.toFixed(2) : '0');
@@ -956,9 +996,9 @@ function mountTempBar(slot) {
 
 		var sourceLabel = readingSourceText(state);
 		var moduleNoData = !has && slot.id === 'module' && status === 'missing';
-		var leftNote = has ? (sourceLabel || _('live sample')) : statusText;
+		var leftNote = has ? (sourceLabel || _('h5fan:live sample')) : statusText;
 		if (moduleNoData)
-			leftNote = _('No data') + ' · mt5700d / QModem';
+			leftNote = _('h5fan:No data') + ' · mt5700d / QModem';
 		else if (!has && state.error)
 			leftNote = statusText + ' · ' + state.error;
 		else if (!has && sourceLabel)
@@ -990,14 +1030,14 @@ function readingSourceText(state) {
 		return '';
 
 	var map = {
-		'thermal': _('live sample'),
-		'hwmon': _('live sample'),
-		'qca-wifi': _('live sample'),
-		'ath10k': _('live sample'),
-		'ath11k': _('live sample'),
-		'ath12k': _('live sample'),
-		'iwinfo': _('live sample'),
-		'modem-cache': _('cached snapshot') + ' · mt5700',
+		'thermal': _('h5fan:live sample'),
+		'hwmon': _('h5fan:live sample'),
+		'qca-wifi': _('h5fan:live sample'),
+		'ath10k': _('h5fan:live sample'),
+		'ath11k': _('h5fan:live sample'),
+		'ath12k': _('h5fan:live sample'),
+		'iwinfo': _('h5fan:live sample'),
+		'modem-cache': _('h5fan:cached snapshot') + ' · mt5700',
 		'qmodem-cache': 'QModem cache',
 		'legacy-cache': 'QModem cache'
 	};
@@ -1019,7 +1059,7 @@ function mountCurveChart() {
 	var cfg = Object.assign({}, WIDE), lastData = null, lastPoints = [];
 	var svg = svgEl('svg', {
 		viewBox: '0 0 ' + cfg.w + ' ' + cfg.h, 'class': 'h5fan-chart', role: 'img',
-		'aria-label': _('Temperature to fan output curve')
+		'aria-label': _('h5fan:Temperature to fan output curve')
 	});
 	var defs = svgEl('defs', {}, [
 		svgEl('linearGradient', { id: 'h5fan-curve-grad', x1: '0', y1: '0', x2: '1', y2: '0' }, [
@@ -1136,7 +1176,7 @@ function mountCurveChart() {
 		grid.appendChild(svgEl('line', { x1: String(cfg.left), y1: String(cfg.bottom), x2: String(cfg.right), y2: String(cfg.bottom), 'class': 'h5fan-axis-line' }));
 		grid.appendChild(svgEl('text', {
 			x: String(cfg.left), y: String(cfg.bottom + 41), 'class': 'h5fan-axis-label', 'font-size': String(cfg.fontTick)
-		}, [ _('Temperature (°C)') ]));
+		}, [ _('h5fan:Temperature (°C)') ]));
 		scene.appendChild(grid);
 
 		refs.area = svgEl('path', { fill: 'url(#h5fan-area-grad)' });
@@ -1172,10 +1212,10 @@ function mountCurveChart() {
 
 		/* Compact legend with exact-width pills packed into rows that fit. */
 		var legendItems = [
-			{ label: _('Control curve'), tone: 'green' },
-			{ label: _('Kernel floor'), tone: 'red' },
-			{ label: _('Target output'), tone: 'blue' },
-			{ label: _('Control temperature'), tone: 'accent' }
+			{ label: _('h5fan:Control curve'), tone: 'green' },
+			{ label: _('h5fan:Kernel floor'), tone: 'red' },
+			{ label: _('h5fan:Target output'), tone: 'blue' },
+			{ label: _('h5fan:Control temperature'), tone: 'accent' }
 		];
 		var legendX = cfg.left, legendY = cfg.bottom + 52, pillH = 22;
 		legendItems.forEach(function(item) {
@@ -1236,7 +1276,7 @@ function mountCurveChart() {
 		var floor = known(state.floorPercent) ? clamp(Number(state.floorPercent), 0, 100) : null;
 		var target = known(state.targetPercent) ? clamp(Number(state.targetPercent), 0, 100) : null;
 
-		refs.message.textContent = state.error || (points.length < 2 ? _('No curve points') : '');
+		refs.message.textContent = state.error || (points.length < 2 ? _('h5fan:No curve points') : '');
 		show(refs.message, !hasCurve);
 		refs.curve.setAttribute('opacity', hasCurve ? '1' : '0.25');
 		refs.area.setAttribute('opacity', hasCurve ? '1' : '0');
@@ -1283,7 +1323,7 @@ function mountCurveChart() {
 
 		var targetBox = null, floorBox = null;
 		if (target !== null && hasCurve) {
-			var targetText = _('Target %d%%').format(Math.round(target));
+			var targetText = _('h5fan:Target %d%%').format(Math.round(target));
 			var tw = textWidth(targetText, cfg.fontNode) + 18;
 			var tx = cfg.right - tw - 6;
 			var ty = clamp(yFor(target) - 25, cfg.top + 2, cfg.bottom - 22);
@@ -1295,7 +1335,7 @@ function mountCurveChart() {
 		}
 
 		if (floor !== null && floor > 0 && hasCurve) {
-			var floorText = _('Floor %d%%').format(Math.round(floor));
+			var floorText = _('h5fan:Floor %d%%').format(Math.round(floor));
 			var fw = textWidth(floorText, cfg.fontNode) + 18;
 			var fx = cfg.left + 6;
 			var fy = clamp(yFor(floor) + 6, cfg.top + 2, cfg.bottom - 22);
@@ -1439,7 +1479,7 @@ function mountPwmStrip() {
 	function markerX(pct) { return LEFT + WIDTH * clamp(pct, 0, 100) / 100; }
 
 	var svg = svgEl('svg', { viewBox: '0 0 520 66', 'class': 'h5fan-pwmstrip', role: 'img' }, [
-		svgEl('text', { x: String(LEFT), y: '14', 'class': 'h5fan-strip-label' }, [ _('Requested · Target · Applied · Floor') ]),
+		svgEl('text', { x: String(LEFT), y: '14', 'class': 'h5fan-strip-label' }, [ _('h5fan:Requested · Target · Applied · Floor') ]),
 		svgEl('text', { x: String(LEFT), y: '61', 'class': 'h5fan-strip-label' }, [ '0%' ]),
 		svgEl('text', { x: String(LEFT + WIDTH), y: '61', 'text-anchor': 'end', 'class': 'h5fan-strip-label' }, [ '100%' ]),
 		svgEl('rect', { x: String(LEFT), y: '23', width: String(WIDTH), height: '18', rx: '6', 'class': 'h5fan-bar-track' }),
@@ -1526,7 +1566,7 @@ function mountTripScale() {
 			if (!known(trip.temp_c))
 				return;
 			var temp = Number(trip.temp_c), x = pos(temp);
-			var label = fitText((trip.name || _('Trip')) + ' ' + Math.round(temp) + '°', 96, 10);
+			var label = fitText((trip.name || _('h5fan:Trip')) + ' ' + Math.round(temp) + '°', 96, 10);
 			var w = textWidth(label, 10) + 12;
 			var tx = clamp(x - w / 2, LEFT, LEFT + WIDTH - w);
 			var by = 66;
@@ -1593,18 +1633,18 @@ function stateName(state) {
 
 function healthName(health) {
 	if (health === 'failsafe')
-		return _('Failsafe cooling active');
+		return _('h5fan:Failsafe cooling active');
 
 	if (health === 'stale')
-		return _('Status is stale');
+		return _('h5fan:Status is stale');
 
 	if (health === 'error')
-		return _('Controller error');
+		return _('h5fan:Controller error');
 
 	if (health === 'stopped')
-		return _('Controller not running');
+		return _('h5fan:Controller not running');
 
-	return _('Running normally');
+	return _('h5fan:Running normally');
 }
 
 function healthTone(health) {
@@ -1623,27 +1663,27 @@ function reasonName(reason) {
 	base = base.replace('+kernel-floor', '');
 
 	if (base === 'auto')
-		text = _('Automatic curve');
+		text = _('h5fan:Automatic curve');
 	else if (base === 'auto-down-delay')
-		text = _('Holding output before slowing down');
+		text = _('h5fan:Holding output before slowing down');
 	else if (base === 'manual')
-		text = _('Manual request');
+		text = _('h5fan:Manual request');
 	else if (base === 'kernel')
-		text = _('Kernel protection');
+		text = _('h5fan:Kernel protection');
 	else if (base === 'sensor-failsafe')
-		text = _('Sensor failsafe');
+		text = _('h5fan:Sensor failsafe');
 	else if (base === 'curve-failsafe')
-		text = _('Curve failsafe');
+		text = _('h5fan:Curve failsafe');
 	else if (base === 'pwm-missing')
-		text = _('Fan control node not found');
+		text = _('h5fan:Fan control node not found');
 	else if (base === 'pwm-write-failed')
-		text = _('Writing the fan output failed');
+		text = _('h5fan:Writing the fan output failed');
 	else if (base === 'no-snapshot')
-		text = _('No cycle published yet');
+		text = _('h5fan:No cycle published yet');
 	else
-		text = base || _('Unknown');
+		text = base || _('h5fan:Unknown');
 
-	return raised ? _('%s · raised by the kernel floor').format(text) : text;
+	return raised ? _('h5fan:%s · raised by the kernel floor').format(text) : text;
 }
 
 /* ---------------------------------------------------------------- the view */
@@ -1657,19 +1697,19 @@ return view.extend({
 	charts: null,
 	tabId: 'overview',
 
-	title: _('Fan Control'),
+	title: _('h5fan:Fan Control'),
 
 	/* ------------------------------------------------------------- loading */
 
 	fetchStatus: function() {
 		return fs.exec(STATUS_CMD, [ 'json' ]).then(L.bind(function(result) {
 			if (result && result.code !== 0)
-				throw new Error(_('The status command exited with code %s').format(result.code));
+				throw new Error(_('h5fan:The status command exited with code %s').format(result.code));
 
 			var payload = JSON.parse(String(result.stdout || ''));
 
 			if (!payload || typeof payload !== 'object' || !payload.controller || !payload.settings)
-				throw new Error(_('The status reply does not match the expected contract'));
+				throw new Error(_('h5fan:The status reply does not match the expected contract'));
 
 			this.fetchError = null;
 			this.status = payload;
@@ -2001,14 +2041,14 @@ styleNode: function() {
 	/* ------------------------------------------------------------- chrome */
 
 	head: function() {
-		this.headHealth = E('span', { 'class': 'h5fan-health-text' }, [ _('Loading…') ]);
+		this.headHealth = E('span', { 'class': 'h5fan-health-text' }, [ _('h5fan:Loading…') ]);
 		this.headHealthPill = E('span', { 'class': 'h5fan-health-pill is-ok' }, [
 			iconSvg('shield'),
 			this.headHealth
 		]);
 		this.headChips = E('div', { 'class': 'h5fan-head-chips' });
 
-		var refreshButton = buttonWithIcon('refresh', _('Refresh'), 'h5fan-head-btn', L.bind(function() {
+		var refreshButton = buttonWithIcon('refresh', _('h5fan:Refresh'), 'h5fan-head-btn', L.bind(function() {
 			this.refresh();
 		}, this));
 
@@ -2017,10 +2057,10 @@ styleNode: function() {
 				E('div', { 'class': 'h5fan-head-badge' }, [ mountHeroFan() ]),
 				E('div', { 'class': 'h5fan-head-titles' }, [
 					E('div', { 'class': 'h5fan-title-row' }, [
-						E('h2', {}, [ _('H5000M cooling management') ]),
+						E('h2', {}, [ _('h5fan:H5000M cooling management') ]),
 						E('span', { 'class': 'h5fan-ver-chip' }, [ 'v' + FAN_UI_VERSION ])
 					]),
-					E('p', { 'class': 'h5fan-head-sub' }, [ _('Live controller snapshot and thermal protection') ]),
+					E('p', { 'class': 'h5fan-head-sub' }, [ _('h5fan:Live controller snapshot and thermal protection') ]),
 					this.headChips
 				])
 			]),
@@ -2044,7 +2084,7 @@ styleNode: function() {
 	tabBar: function() {
 		this.tabButtons = [];
 
-		var bar = E('div', { 'class': 'h5fan-tabs', role: 'tablist', 'aria-label': _('Sections') }, TABS.map(L.bind(function(tab) {
+		var bar = E('div', { 'class': 'h5fan-tabs', role: 'tablist', 'aria-label': _('h5fan:Sections') }, TABS.map(L.bind(function(tab) {
 			var button = E('button', {
 				'class': 'h5fan-tab',
 				type: 'button',
@@ -2156,13 +2196,13 @@ field: function(key) {
 				svgEl('rect', { x: '0', y: '0', width: '46', height: '26', rx: '13', 'class': 'h5fan-switch-rail' }),
 				svgEl('circle', { cx: '13', cy: '13', r: '10', 'class': 'h5fan-switch-knob' })
 			]);
-			var switchLabel = E('span', { 'class': 'h5fan-switch-label' }, [ checked ? _('Enabled') : _('Disabled') ]);
+			var switchLabel = E('span', { 'class': 'h5fan-switch-label' }, [ checked ? _('h5fan:Enabled') : _('h5fan:Disabled') ]);
 			this.switchLabels = this.switchLabels || {};
 			this.switchLabels[key] = switchLabel;
 
 			checkbox.addEventListener('change', L.bind(function() {
 				this.values[key] = checkbox.checked ? '1' : '0';
-				switchLabel.textContent = checkbox.checked ? _('Enabled') : _('Disabled');
+				switchLabel.textContent = checkbox.checked ? _('h5fan:Enabled') : _('h5fan:Disabled');
 				this.afterChange(key);
 				this.validateOption(key, true);
 				this.markDirty();
@@ -2270,18 +2310,18 @@ field: function(key) {
 		var spec = OPTIONS[key], value = this.values[key], message = null;
 
 		if (spec.kind === 'switch')
-			message = (value === '0' || value === '1') ? null : _('Choose enabled or disabled.');
+			message = (value === '0' || value === '1') ? null : _('h5fan:Choose enabled or disabled.');
 		else if (spec.kind === 'select')
 			message = spec.choices.some(function(choice) {
 				return choice[0] === value;
-			}) ? null : _('Pick one of the listed values.');
+			}) ? null : _('h5fan:Pick one of the listed values.');
 		else if (spec.kind === 'curve')
 			message = parseCurve(value).error;
 		else {
 			var parsed = num(value);
 
 			if (parsed === null || String(parsed) !== String(value).trim() || parsed < spec.min || parsed > spec.max)
-				message = _('%1$s must be a whole number between %2$s and %3$s.').format(_(spec.label), spec.min, spec.max);
+				message = _('h5fan:%1$s must be a whole number between %2$s and %3$s.').format(_(spec.label), spec.min, spec.max);
 		}
 
 		if (show !== false && this.widgetError && this.widgetError[key]) {
@@ -2346,8 +2386,8 @@ field: function(key) {
 		this.panes = {};
 		this.charts = {
 			fan: mountFanDiagram(),
-			output: mountGauge(_('Applied output')),
-			target: mountGauge(_('Target output')),
+			output: mountGauge(_('h5fan:Applied output')),
+			target: mountGauge(_('h5fan:Target output')),
 			curve: mountCurveChart()
 		};
 		this.pwmStrip = mountPwmStrip();
@@ -2379,12 +2419,12 @@ field: function(key) {
 		this.stats = stats;
 
 		[
-			[ 'reason', _('Control reason') ],
-			[ 'control', _('Control temperature') ],
-			[ 'requested', _('Requested') ],
-			[ 'target', _('Target') ],
-			[ 'actual', _('Register readback') ],
-			[ 'floor', _('Kernel floor') ]
+			[ 'reason', _('h5fan:Control reason') ],
+			[ 'control', _('h5fan:Control temperature') ],
+			[ 'requested', _('h5fan:Requested') ],
+			[ 'target', _('h5fan:Target') ],
+			[ 'actual', _('h5fan:Register readback') ],
+			[ 'floor', _('h5fan:Kernel floor') ]
 		].forEach(function(spec) {
 			var value = E('div', { 'class': 'h5fan-kv-value' }, [ '\u2014' ]);
 			var hint = E('div', { 'class': 'h5fan-kv-hint' }, [ '' ]);
@@ -2407,20 +2447,20 @@ field: function(key) {
 		this.overviewRows = E('div', { 'class': 'h5fan-rows' });
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span4 h5fan-mhalf' }, [
-			panelTitle(_('Fan'), 'fan'),
+			panelTitle(_('h5fan:Fan'), 'fan'),
 			E('div', { 'class': 'h5fan-fan-stage' }, [ this.charts.fan ]),
-			E('p', { 'class': 'h5fan-caption' }, [ _('Schematic only. The animation follows the applied output, it is not a measured speed.') ])
+			E('p', { 'class': 'h5fan-caption' }, [ _('h5fan:Schematic only. The animation follows the applied output, it is not a measured speed.') ])
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span4 h5fan-mhalf' }, [
-			panelTitle(_('Outputs'), 'gauge'),
+			panelTitle(_('h5fan:Outputs'), 'gauge'),
 			E('div', { 'class': 'h5fan-gauge-grid' }, [
 				E('div', { 'class': 'h5fan-gaugebox' }, [
-					E('div', { 'class': 'h5fan-gauge-title' }, [ iconSvg('gauge'), _('Applied output') ]),
+					E('div', { 'class': 'h5fan-gauge-title' }, [ iconSvg('gauge'), _('h5fan:Applied output') ]),
 					this.charts.output
 				]),
 				E('div', { 'class': 'h5fan-gaugebox' }, [
-					E('div', { 'class': 'h5fan-gauge-title' }, [ iconSvg('layers'), _('Target output') ]),
+					E('div', { 'class': 'h5fan-gauge-title' }, [ iconSvg('layers'), _('h5fan:Target output') ]),
 					this.charts.target
 				])
 			]),
@@ -2430,7 +2470,7 @@ field: function(key) {
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span4' }, [
-			panelTitle(_('Status'), 'pulse', this.overviewBadges),
+			panelTitle(_('h5fan:Status'), 'pulse', this.overviewBadges),
 			this.overviewRows,
 			E('div', { 'class': 'h5fan-stats is-two' }, [
 				stats.control.node, stats.reason.node
@@ -2440,12 +2480,12 @@ field: function(key) {
 		this.overviewBars = this.mountBars(E('div', { 'class': 'h5fan-tempgrid' }));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span12' }, [
-			panelTitle(_('Temperatures'), 'thermo'),
+			panelTitle(_('h5fan:Temperatures'), 'thermo'),
 			E('div', { 'class': 'h5fan-band-legend' }, [
-				E('span', {}, [ dotSvg('h5fan-dotmark is-ok'), _('Normal') ]),
-				E('span', {}, [ dotSvg('h5fan-dotmark is-watch'), _('Watch band') ]),
-				E('span', {}, [ dotSvg('h5fan-dotmark is-hot'), _('Hot band') ]),
-				E('span', {}, [ dotSvg('h5fan-dotmark is-critical'), _('Critical band') ])
+				E('span', {}, [ dotSvg('h5fan-dotmark is-ok'), _('h5fan:Normal') ]),
+				E('span', {}, [ dotSvg('h5fan-dotmark is-watch'), _('h5fan:Watch band') ]),
+				E('span', {}, [ dotSvg('h5fan-dotmark is-hot'), _('h5fan:Hot band') ]),
+				E('span', {}, [ dotSvg('h5fan-dotmark is-critical'), _('h5fan:Critical band') ])
 			]),
 			this.overviewBars
 		]));
@@ -2473,21 +2513,21 @@ field: function(key) {
 		this.controlRows = E('div', { 'class': 'h5fan-rows' });
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span6' }, [
-			panelTitle(_('Fan control'), 'sliders'),
+			panelTitle(_('h5fan:Fan control'), 'sliders'),
 			fields
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span6' }, [
-			panelTitle(_('Live output'), 'pulse'),
+			panelTitle(_('h5fan:Live output'), 'pulse'),
 			E('div', { 'class': 'h5fan-strip-box' }, [ this.pwmStrip ]),
 			this.controlRows,
 			E('div', { 'class': 'h5fan-actions' }, [
-				buttonWithIcon('play', _('Apply now'), 'btn cbi-button-positive', L.bind(this.runApply, this)),
-				buttonWithIcon('refresh', _('Refresh'), 'btn', L.bind(this.refresh, this)),
-				buttonWithIcon('restart', _('Restart service'), 'btn cbi-button-negative', L.bind(this.confirmRestart, this))
+				buttonWithIcon('play', _('h5fan:Apply now'), 'btn cbi-button-positive', L.bind(this.runApply, this)),
+				buttonWithIcon('refresh', _('h5fan:Refresh'), 'btn', L.bind(this.refresh, this)),
+				buttonWithIcon('restart', _('h5fan:Restart service'), 'btn cbi-button-negative', L.bind(this.confirmRestart, this))
 			]),
 			E('p', { 'class': 'h5fan-note' }, [
-				_('Apply runs one control cycle immediately. The controller reloads its configuration by itself, so saving never restarts the service.')
+				_('h5fan:Apply runs one control cycle immediately. The controller reloads its configuration by itself, so saving never restarts the service.')
 			])
 		]));
 	},
@@ -2501,19 +2541,19 @@ field: function(key) {
 		this.presetBuilt = false;
 		this.presetInputs = [];
 
-		this.addPointButton = buttonWithIcon('plus', _('Add point'), 'btn', L.bind(this.addCurvePoint, this));
-		this.removeLastButton = buttonWithIcon('trash', _('Remove last'), 'btn cbi-button-negative', L.bind(this.removeLastPoint, this));
+		this.addPointButton = buttonWithIcon('plus', _('h5fan:Add point'), 'btn', L.bind(this.addCurvePoint, this));
+		this.removeLastButton = buttonWithIcon('trash', _('h5fan:Remove last'), 'btn cbi-button-negative', L.bind(this.removeLastPoint, this));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
-			panelTitle(_('Effective curve'), 'curve'),
+			panelTitle(_('h5fan:Effective curve'), 'curve'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
-				_('The line is sampled once per degree with the same integer arithmetic the controller uses. Hover or touch the chart to inspect any point.')
+				_('h5fan:The line is sampled once per degree with the same integer arithmetic the controller uses. Hover or touch the chart to inspect any point.')
 			]),
 			E('div', { 'class': 'h5fan-curve-wrap' }, [ this.charts.curve ])
 		]));
 
-		this.curveEditorTitle = E('h3', {}, [ _('Curve nodes') ]);
-		this.rawCurveInput = E('input', { type: 'text', 'class': 'cbi-input-text h5fan-raw-input', 'aria-label': _('Curve points') });
+		this.curveEditorTitle = E('h3', {}, [ _('h5fan:Curve nodes') ]);
+		this.rawCurveInput = E('input', { type: 'text', 'class': 'cbi-input-text h5fan-raw-input', 'aria-label': _('h5fan:Curve points') });
 		this.rawCurveInput.addEventListener('input', function(ev) {
 			var key = this.editingCurveKey || 'curve_custom';
 			var spec = ev.target.value;
@@ -2543,13 +2583,13 @@ field: function(key) {
 				E('div', { 'class': 'h5fan-panel-title' }, [ iconSvg('sliders'), this.curveEditorTitle ])
 			]),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
-				_('Editing here only changes the page. Use Save to store it, and the chart updates live.')
+				_('h5fan:Editing here only changes the page. Use Save to store it, and the chart updates live.')
 			]),
 			this.presetSeg,
 			E('div', { 'class': 'h5fan-node-head' }, [
 				E('span', {}, [ '#' ]),
-				E('span', {}, [ _('Temperature °C') ]),
-				E('span', {}, [ _('Output %') ]),
+				E('span', {}, [ _('h5fan:Temperature °C') ]),
+				E('span', {}, [ _('h5fan:Output %') ]),
 				E('span', {}, [ '' ])
 			]),
 			this.nodeList,
@@ -2557,14 +2597,14 @@ field: function(key) {
 			E('div', { 'class': 'h5fan-btn-row' }, [
 				this.addPointButton,
 				this.removeLastButton,
-				buttonWithIcon('refresh', _('Restore default curve'), 'btn', L.bind(this.resetCustomCurve, this))
+				buttonWithIcon('refresh', _('h5fan:Restore default curve'), 'btn', L.bind(this.resetCustomCurve, this))
 			]),
 			E('div', { 'class': 'h5fan-raw-wrap' }, [
-				E('div', { 'class': 'h5fan-field-label' }, [ _('Curve points') ]),
+				E('div', { 'class': 'h5fan-field-label' }, [ _('h5fan:Curve points') ]),
 				this.rawCurveInput
 			]),
 			E('p', { 'class': 'h5fan-note' }, [
-				_('Temperatures must rise strictly and percentages stay within 0-100%. An invalid curve makes the controller run its failsafe output instead of stopping the fan.')
+				_('h5fan:Temperatures must rise strictly and percentages stay within 0-100%. An invalid curve makes the controller run its failsafe output instead of stopping the fan.')
 			])
 		]));
 
@@ -2578,21 +2618,21 @@ field: function(key) {
 		this.monitorTable = E('table', { 'class': 'h5fan-table' }, [
 			E('thead', {}, [
 				E('tr', {}, [
-					E('th', { scope: 'col' }, [ _('Sensor') ]),
-					E('th', { scope: 'col' }, [ _('Value') ]),
-					E('th', { scope: 'col' }, [ _('State') ]),
-					E('th', { scope: 'col', 'class': 'h5fan-hide-sm' }, [ _('Source') ]),
-					E('th', { scope: 'col' }, [ _('Updated') ]),
-					E('th', { scope: 'col' }, [ _('Detail') ])
+					E('th', { scope: 'col' }, [ _('h5fan:Sensor') ]),
+					E('th', { scope: 'col' }, [ _('h5fan:Value') ]),
+					E('th', { scope: 'col' }, [ _('h5fan:State') ]),
+					E('th', { scope: 'col', 'class': 'h5fan-hide-sm' }, [ _('h5fan:Source') ]),
+					E('th', { scope: 'col' }, [ _('h5fan:Updated') ]),
+					E('th', { scope: 'col' }, [ _('h5fan:Detail') ])
 				])
 			]),
 			this.monitorBody
 		]);
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span12' }, [
-			panelTitle(_('Temperature monitor'), 'thermo'),
+			panelTitle(_('h5fan:Temperature monitor'), 'thermo'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
-				_('Native thermal and hwmon readings win; the vendor radio query is only a bounded fallback. The colour bands are this project’s own reference ranges, not a vendor specification.')
+				_('h5fan:Native thermal and hwmon readings win; the vendor radio query is only a bounded fallback. The colour bands are this project’s own reference ranges, not a vendor specification.')
 			]),
 			this.mountBars(E('div', { 'class': 'h5fan-tempgrid' })),
 			E('div', { 'class': 'h5fan-tablewrap' }, [ this.monitorTable ])
@@ -2610,17 +2650,17 @@ field: function(key) {
 		this.systemRows = E('div', { 'class': 'h5fan-rows' });
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
-			panelTitle(_('Sampling and safety'), 'settings'), fields
+			panelTitle(_('h5fan:Sampling and safety'), 'settings'), fields
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span5' }, [
-			panelTitle(_('Effective values'), 'layers'),
+			panelTitle(_('h5fan:Effective values'), 'layers'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
-				_('What the controller is using right now, after validation and clamping.')
+				_('h5fan:What the controller is using right now, after validation and clamping.')
 			]),
 			this.systemRows,
 			E('div', { 'class': 'h5fan-actions' }, [
-				buttonWithIcon('trash', _('Restore all defaults'), 'btn cbi-button-negative', L.bind(this.confirmFactoryDefaults, this))
+				buttonWithIcon('trash', _('h5fan:Restore all defaults'), 'btn cbi-button-negative', L.bind(this.confirmFactoryDefaults, this))
 			])
 		]));
 	},
@@ -2629,44 +2669,44 @@ field: function(key) {
 		var pane = this.panes.diagnostics;
 		this.diagRows = E('div', { 'class': 'h5fan-rows' });
 		this.protectRows = E('div', { 'class': 'h5fan-rows' });
-		this.issueBox = E('div', { 'class': 'h5fan-rows' }, [ E('p', { 'class': 'h5fan-note' }, [ _('Loading…') ]) ]);
+		this.issueBox = E('div', { 'class': 'h5fan-rows' }, [ E('p', { 'class': 'h5fan-note' }, [ _('h5fan:Loading…') ]) ]);
 		this.eventBody = E('tbody');
 
 		this.eventTable = E('table', { 'class': 'h5fan-table' }, [
 			E('thead', {}, [
 				E('tr', {}, [
-					E('th', { scope: 'col' }, [ _('Time') ]),
-					E('th', { scope: 'col' }, [ _('Level') ]),
-					E('th', { scope: 'col' }, [ _('Code') ]),
-					E('th', { scope: 'col' }, [ _('Message') ])
+					E('th', { scope: 'col' }, [ _('h5fan:Time') ]),
+					E('th', { scope: 'col' }, [ _('h5fan:Level') ]),
+					E('th', { scope: 'col' }, [ _('h5fan:Code') ]),
+					E('th', { scope: 'col' }, [ _('h5fan:Message') ])
 				])
 			]),
 			this.eventBody
 		]);
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span5' }, [
-			panelTitle(_('Controller'), 'cpu'), this.diagRows
+			panelTitle(_('h5fan:Controller'), 'cpu'), this.diagRows
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
-			panelTitle(_('Kernel protection'), 'shield'),
+			panelTitle(_('h5fan:Kernel protection'), 'shield'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
-				_('Read-only view of the thermal zone, its governor and the trip points the firmware declares.')
+				_('h5fan:Read-only view of the thermal zone, its governor and the trip points the firmware declares.')
 			]),
 			this.tripScale,
 			this.protectRows
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span5' }, [
-			panelTitle(_('Configuration check'), 'layers'),
+			panelTitle(_('h5fan:Configuration check'), 'layers'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
-				_('Corrections the controller applied while reading the configuration file.')
+				_('h5fan:Corrections the controller applied while reading the configuration file.')
 			]),
 			this.issueBox
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
-			panelTitle(_('Recent events'), 'clock'),
+			panelTitle(_('h5fan:Recent events'), 'clock'),
 			E('div', { 'class': 'h5fan-tablewrap h5fan-events-wrap' }, [ this.eventTable ])
 		]));
 	},
@@ -2763,7 +2803,7 @@ render: function() {
 				{ icon: 'fan', text: known(live) ? String(percentOfPwm(live)) + '%' : '—' }
 			];
 			if (thermal.floor_pwm > 0)
-				chips.push({ icon: 'shield', text: '%s %d%%'.format(_('Kernel floor'), percentOfPwm(thermal.floor_pwm)) });
+				chips.push({ icon: 'shield', text: '%s %d%%'.format(_('h5fan:Kernel floor'), percentOfPwm(thermal.floor_pwm)) });
 
 			chips.forEach(function(chip) {
 				this.headChips.appendChild(E('span', { 'class': 'h5fan-chip' }, [ iconSvg(chip.icon), E('span', {}, [ chip.text ]) ]));
@@ -2777,7 +2817,7 @@ render: function() {
 
 		if (this.bannerText && this.bannerText.parentNode === this.bannerNode || (this.bannerText && this.bannerText.parentNode)) {
 			this.bannerText.textContent = this.fetchError
-				? _('Reading the controller failed') + ': ' + this.fetchError + ' · ' + (this.status ? _('Showing the last successful reading.') : _('No data available yet.'))
+				? _('h5fan:Reading the controller failed') + ': ' + this.fetchError + ' · ' + (this.status ? _('h5fan:Showing the last successful reading.') : _('h5fan:No data available yet.'))
 				: '';
 			this.bannerNode.setAttribute('class', this.fetchError ? 'h5fan-banner is-shown' : 'h5fan-banner');
 			return;
@@ -2789,8 +2829,8 @@ render: function() {
 			return;
 		}
 		this.bannerNode.setAttribute('class', 'h5fan-banner is-shown');
-		this.bannerNode.appendChild(E('strong', {}, [ _('Reading the controller failed') + ': ' + this.fetchError ]));
-		this.bannerNode.appendChild(E('div', {}, [ this.status ? _('Showing the last successful reading.') : _('No data available yet.') ]));
+		this.bannerNode.appendChild(E('strong', {}, [ _('h5fan:Reading the controller failed') + ': ' + this.fetchError ]));
+		this.bannerNode.appendChild(E('div', {}, [ this.status ? _('h5fan:Showing the last successful reading.') : _('h5fan:No data available yet.') ]));
 	},
 
 	paintLiveState: function() {
@@ -2799,18 +2839,18 @@ render: function() {
 		var applied = known(fan.applied_pwm) ? fan.applied_pwm : null;
 		var live = known(fan.pwm_value) ? fan.pwm_value : applied;
 
-		rows.push([ _('Control reason'), textValue(reasonName(fan.reason)) ]);
-		rows.push([ _('Mode'), textValue(this.modeName(settings.mode)) ]);
-		rows.push([ _('Requested output'), textValue(known(fan.requested_pwm) ? '%d/255 · %d%%'.format(fan.requested_pwm, percentOfPwm(fan.requested_pwm)) : '\u2014') ]);
-		rows.push([ _('Target output'), textValue(known(fan.target_pwm) ? '%d/255 · %d%%'.format(fan.target_pwm, percentOfPwm(fan.target_pwm)) : '\u2014') ]);
-		rows.push([ _('Applied by controller'), textValue(known(applied) ? '%d/255 · %d%%'.format(applied, percentOfPwm(applied)) : '\u2014') ]);
-		rows.push([ _('Register readback'), textValue(known(live) ? '%d/255 · %d%%'.format(live, percentOfPwm(live)) : '\u2014') ]);
-		rows.push([ _('Kernel safety floor'), textValue(known(thermal.floor_pwm) ? '%d/255'.format(thermal.floor_pwm) : '\u2014',
+		rows.push([ _('h5fan:Control reason'), textValue(reasonName(fan.reason)) ]);
+		rows.push([ _('h5fan:Mode'), textValue(this.modeName(settings.mode)) ]);
+		rows.push([ _('h5fan:Requested output'), textValue(known(fan.requested_pwm) ? '%d/255 · %d%%'.format(fan.requested_pwm, percentOfPwm(fan.requested_pwm)) : '\u2014') ]);
+		rows.push([ _('h5fan:Target output'), textValue(known(fan.target_pwm) ? '%d/255 · %d%%'.format(fan.target_pwm, percentOfPwm(fan.target_pwm)) : '\u2014') ]);
+		rows.push([ _('h5fan:Applied by controller'), textValue(known(applied) ? '%d/255 · %d%%'.format(applied, percentOfPwm(applied)) : '\u2014') ]);
+		rows.push([ _('h5fan:Register readback'), textValue(known(live) ? '%d/255 · %d%%'.format(live, percentOfPwm(live)) : '\u2014') ]);
+		rows.push([ _('h5fan:Kernel safety floor'), textValue(known(thermal.floor_pwm) ? '%d/255'.format(thermal.floor_pwm) : '\u2014',
 			thermal.floor_pwm > 0 ? 'warn' : null) ]);
-		rows.push([ _('Fan ownership'), textValue(thermal.owner || 'unknown') ]);
-		rows.push([ _('Spin-down hold'), textValue(known(fan.down_delay_remaining_s) && fan.down_delay_remaining_s > 0
-			? _('%s s remaining').format(fan.down_delay_remaining_s) : _('not holding')) ]);
-		rows.push([ _('Startup boost'), textValue(fan.boost_applied ? _('used in the last cycle') : _('not used')) ]);
+		rows.push([ _('h5fan:Fan ownership'), textValue(thermal.owner || 'unknown') ]);
+		rows.push([ _('h5fan:Spin-down hold'), textValue(known(fan.down_delay_remaining_s) && fan.down_delay_remaining_s > 0
+			? _('h5fan:%s s remaining').format(fan.down_delay_remaining_s) : _('h5fan:not holding')) ]);
+		rows.push([ _('h5fan:Startup boost'), textValue(fan.boost_applied ? _('h5fan:used in the last cycle') : _('h5fan:not used')) ]);
 
 		if (this.controlRows)
 			this.fillRows(this.controlRows, rows);
@@ -2822,23 +2862,23 @@ render: function() {
 			this.charts.fan.h5update(this.status);
 			this.charts.output.h5update(known(live) ? percentOfPwm(live) : null,
 				fan.kernel_floor_applied ? 'warn' : (known(live) ? 'ok' : 'idle'),
-				known(live) ? '%d / 255'.format(live) : _('No output reading'));
+				known(live) ? '%d / 255'.format(live) : _('h5fan:No output reading'));
 			this.charts.target.h5update(known(fan.target_percent) ? fan.target_percent : null,
 				fan.kernel_floor_applied ? 'warn' : (known(fan.target_percent) ? 'ok' : 'idle'),
-				known(fan.target_pwm) ? '%d / 255'.format(fan.target_pwm) : (known(fan.target_percent) ? '—' : _('No output reading')));
+				known(fan.target_pwm) ? '%d / 255'.format(fan.target_pwm) : (known(fan.target_percent) ? '—' : _('h5fan:No output reading')));
 		}
 
 		if (this.stats) {
 			var shortPwm = fan.pwm_path ? String(fan.pwm_path).split('/').slice(-2).join('/') : 'pwm';
 			this.stats.requested.set(known(fan.requested_pwm) ? '%d%%'.format(percentOfPwm(fan.requested_pwm)) : '\u2014',
-				known(fan.requested_pwm) ? '%d/255' .format(fan.requested_pwm) : _('Unavailable'));
+				known(fan.requested_pwm) ? '%d/255' .format(fan.requested_pwm) : _('h5fan:Unavailable'));
 			this.stats.actual.set(known(live) ? '%d%%'.format(percentOfPwm(live)) : '\u2014',
-				known(live) ? shortPwm : _('Unavailable'), fan.kernel_floor_applied ? 'warn' : null);
+				known(live) ? shortPwm : _('h5fan:Unavailable'), fan.kernel_floor_applied ? 'warn' : null);
 			this.stats.floor.set(known(thermal.floor_pwm) ? '%d%%'.format(percentOfPwm(thermal.floor_pwm)) : '\u2014',
-				thermal.floor_pwm > 0 ? _('Raised by the kernel floor') : _('not used'), thermal.floor_pwm > 0 ? 'warn' : null);
-			this.stats.reason.set(reasonName(fan.reason), controller.result ? _('result: %s').format(controller.result) : '');
+				thermal.floor_pwm > 0 ? _('h5fan:Raised by the kernel floor') : _('h5fan:not used'), thermal.floor_pwm > 0 ? 'warn' : null);
+			this.stats.reason.set(reasonName(fan.reason), controller.result ? _('h5fan:result: %s').format(controller.result) : '');
 			this.stats.control.set(known(this.status.control && this.status.control.temp_c) ? formatTemp(this.status.control.temp_c) : '\u2014',
-				(this.status.control && this.status.control.sensor_label) || _('No valid sensor'),
+				(this.status.control && this.status.control.sensor_label) || _('h5fan:No valid sensor'),
 				known(this.status.control && this.status.control.temp_c) ? null : 'warn');
 		}
 	},
@@ -2849,35 +2889,35 @@ render: function() {
 		if (!this.overviewBadges)
 			return;
 
-		badges.push({ text: _('Mode: %s').format(this.modeName(settings.mode)) });
+		badges.push({ text: _('h5fan:Mode: %s').format(this.modeName(settings.mode)) });
 
 		if (settings.mode === 'auto')
-			badges.push({ text: _('Curve: %s').format(this.profileName(settings.curve)) });
+			badges.push({ text: _('h5fan:Curve: %s').format(this.profileName(settings.curve)) });
 
 		if (settings.kernel_only)
-			badges.push({ text: _('Kernel drives the fan'), tone: 'warn' });
+			badges.push({ text: _('h5fan:Kernel drives the fan'), tone: 'warn' });
 
 		if (settings.curve_valid === false)
-			badges.push({ text: _('Curve invalid'), tone: 'fail' });
+			badges.push({ text: _('h5fan:Curve invalid'), tone: 'fail' });
 
 		if (controller.sensor_failure)
-			badges.push({ text: _('No valid sensor'), tone: 'fail' });
+			badges.push({ text: _('h5fan:No valid sensor'), tone: 'fail' });
 
 		if (this.status.sample_mode === 'cached')
-			badges.push({ text: _('cached snapshot') });
+			badges.push({ text: _('h5fan:cached snapshot') });
 
 		clear(this.overviewBadges);
 		badges.forEach(function(badge) {
 			this.overviewBadges.appendChild(tag(badge.text, badge.tone || 'info'));
 		}, this);
 
-		rows.push([ _('Snapshot age'), textValue(known(controller.state_age_s) ? formatAge(controller.state_age_s) : _('Never'),
+		rows.push([ _('h5fan:Snapshot age'), textValue(known(controller.state_age_s) ? formatAge(controller.state_age_s) : _('h5fan:Never'),
 			controller.stale ? 'warn' : 'ok') ]);
-		rows.push([ _('Running'), textValue(controller.running ? _('yes (PID %s)').format(controller.pid) : _('no'),
+		rows.push([ _('h5fan:Running'), textValue(controller.running ? _('h5fan:yes (PID %s)').format(controller.pid) : _('h5fan:no'),
 			controller.running ? 'ok' : 'warn') ]);
-		rows.push([ _('Consecutive failures'), textValue(String(controller.consecutive_failures || 0),
+		rows.push([ _('h5fan:Consecutive failures'), textValue(String(controller.consecutive_failures || 0),
 			controller.consecutive_failures ? 'fail' : null) ]);
-		rows.push([ _('Last error'), textValue(dash(controller.last_error), controller.last_error ? 'fail' : null) ]);
+		rows.push([ _('h5fan:Last error'), textValue(dash(controller.last_error), controller.last_error ? 'fail' : null) ]);
 
 		this.fillRows(this.overviewRows, rows);
 	},
@@ -2908,7 +2948,7 @@ render: function() {
 
 			this.monitorBody.appendChild(E('tr', {}, [
 				E('td', {}, [ _(reading.title || slot.title || reading.id) ]),
-				E('td', {}, [ has ? formatTemp(reading.value_c) : (reading.status === 'missing' ? _('No data') : _('Unknown')) ]),
+				E('td', {}, [ has ? formatTemp(reading.value_c) : (reading.status === 'missing' ? _('h5fan:No data') : _('h5fan:Unknown')) ]),
 				E('td', {}, [ tag(_(stateName(reading.status)), tagTone === 'muted' ? null : tagTone) ]),
 				E('td', { 'class': 'h5fan-hide-sm' }, [ dash(reading.source) ]),
 				E('td', {}, [ formatAge(reading.age_s) ]),
@@ -2925,13 +2965,13 @@ render: function() {
 
 		[ 'interval', 'hysteresis', 'down_delay', 'start_pwm', 'start_boost_ms', 'fail_pwm' ].forEach(L.bind(function(key) {
 			var spec = OPTIONS[key];
-			rows.push([ _('Saved %s').format(_(spec.label)), textValue('%s %s'.format(dash(settings[key]), spec.unit || '')) ]);
+			rows.push([ _('h5fan:Saved %s').format(_(spec.label)), textValue('%s %s'.format(dash(settings[key]), spec.unit || '')) ]);
 		}, this));
 
-		rows.push([ _('Control temperature source'), textValue(settings.temp_source === 'cpu' ? _('CPU only') : _('Hottest valid sensor')) ]);
-		rows.push([ _('Effective curve'), textValue('%s · %s'.format(this.profileName(settings.curve), dash(settings.curve_data))) ]);
-		rows.push([ _('Schema version'), textValue(dash(settings.schema_version)) ]);
-		rows.push([ _('Controller version'), textValue(dash(this.controller().version)) ]);
+		rows.push([ _('h5fan:Control temperature source'), textValue(settings.temp_source === 'cpu' ? _('h5fan:CPU only') : _('h5fan:Hottest valid sensor')) ]);
+		rows.push([ _('h5fan:Effective curve'), textValue('%s · %s'.format(this.profileName(settings.curve), dash(settings.curve_data))) ]);
+		rows.push([ _('h5fan:Schema version'), textValue(dash(settings.schema_version)) ]);
+		rows.push([ _('h5fan:Controller version'), textValue(dash(this.controller().version)) ]);
 
 		this.fillRows(this.systemRows, rows);
 	},
@@ -2945,21 +2985,21 @@ render: function() {
 		if (!this.diagRows)
 			return;
 
-		rows.push([ _('Health'), textValue(healthName(controller.health), healthTone(controller.health)) ]);
-		rows.push([ _('Result'), textValue(controller.result || 'none') ]);
-		rows.push([ _('Cycles'), textValue(String(controller.cycle_count || 0)) ]);
-		rows.push([ _('Last good cycle'), textValue(controller.last_good_cycle ? formatClock(controller.last_good_cycle) : _('Never')) ]);
-		rows.push([ _('Sampling interval'), textValue('%s s'.format(dash(controller.interval_s))) ]);
-		rows.push([ _('Status source'), textValue(this.status.sample_mode === 'live' ? _('live sample') : _('published snapshot')) ]);
-		rows.push([ _('Legacy policy record'), textValue(thermal.legacy_policy_pending
-			? _('waiting to be restored') : _('none'), thermal.legacy_policy_pending ? 'warn' : null) ]);
+		rows.push([ _('h5fan:Health'), textValue(healthName(controller.health), healthTone(controller.health)) ]);
+		rows.push([ _('h5fan:Result'), textValue(controller.result || 'none') ]);
+		rows.push([ _('h5fan:Cycles'), textValue(String(controller.cycle_count || 0)) ]);
+		rows.push([ _('h5fan:Last good cycle'), textValue(controller.last_good_cycle ? formatClock(controller.last_good_cycle) : _('h5fan:Never')) ]);
+		rows.push([ _('h5fan:Sampling interval'), textValue('%s s'.format(dash(controller.interval_s))) ]);
+		rows.push([ _('h5fan:Status source'), textValue(this.status.sample_mode === 'live' ? _('h5fan:live sample') : _('h5fan:published snapshot')) ]);
+		rows.push([ _('h5fan:Legacy policy record'), textValue(thermal.legacy_policy_pending
+			? _('h5fan:waiting to be restored') : _('h5fan:none'), thermal.legacy_policy_pending ? 'warn' : null) ]);
 
 		[
-			[ _('Configuration file'), paths.uci_config ],
-			[ _('Module temperature cache'), moduleReading && moduleReading.path ],
-			[ _('State file'), paths.state ],
-			[ _('Event journal'), paths.event_log ],
-			[ _('Lock directory'), paths.lock_dir ]
+			[ _('h5fan:Configuration file'), paths.uci_config ],
+			[ _('h5fan:Module temperature cache'), moduleReading && moduleReading.path ],
+			[ _('h5fan:State file'), paths.state ],
+			[ _('h5fan:Event journal'), paths.event_log ],
+			[ _('h5fan:Lock directory'), paths.lock_dir ]
 		].forEach(function(pair) {
 			rows.push([ pair[0], textValue(dash(pair[1])) ]);
 		});
@@ -2967,17 +3007,17 @@ render: function() {
 		this.fillRows(this.diagRows, rows);
 
 		this.fillRows(this.protectRows, [
-			[ _('Kernel protections'), textValue(protections.intact ? _('intact') : _('incomplete'),
+			[ _('h5fan:Kernel protections'), textValue(protections.intact ? _('h5fan:intact') : _('h5fan:incomplete'),
 				protections.intact ? 'ok' : 'fail') ],
-			[ _('Thermal governor'), textValue(dash(protections.policy)) ],
-			[ _('Governor hijacked'), textValue(protections.governor_hijacked ? _('user_space in use') : _('no'),
+			[ _('h5fan:Thermal governor'), textValue(dash(protections.policy)) ],
+			[ _('h5fan:Governor hijacked'), textValue(protections.governor_hijacked ? _('h5fan:user_space in use') : _('h5fan:no'),
 				protections.governor_hijacked ? 'fail' : 'ok') ],
-			[ _('CPU throttling device'), textValue(protections.cpufreq_cooling ? _('registered') : _('missing'),
+			[ _('h5fan:CPU throttling device'), textValue(protections.cpufreq_cooling ? _('h5fan:registered') : _('h5fan:missing'),
 				protections.cpufreq_cooling ? 'ok' : 'warn') ],
-			[ _('Fan cooling device'), textValue(dash(protections.fan_cooling_device)) ],
-			[ _('Critical trip'), textValue(this.criticalTripText(protections)) ],
-			[ _('Cooling levels'), textValue((thermal.cooling_levels || []).join(' / ') || '\u2014') ],
-			[ _('Floor basis'), textValue(dash(thermal.basis)) ]
+			[ _('h5fan:Fan cooling device'), textValue(dash(protections.fan_cooling_device)) ],
+			[ _('h5fan:Critical trip'), textValue(this.criticalTripText(protections)) ],
+			[ _('h5fan:Cooling levels'), textValue((thermal.cooling_levels || []).join(' / ') || '\u2014') ],
+			[ _('h5fan:Floor basis'), textValue(dash(localizeDiagText(thermal.basis))) ]
 		]);
 
 		if (this.tripScale)
@@ -2987,18 +3027,18 @@ render: function() {
 
 		if (protections.warnings && protections.warnings.length) {
 			protections.warnings.forEach(function(warning) {
-				this.protectRows.appendChild(E('p', { 'class': 'h5fan-note is-warn' }, [ warning ]));
+				this.protectRows.appendChild(E('p', { 'class': 'h5fan-note is-warn' }, [ localizeDiagText(warning) ]));
 			}, this);
 		}
 
 		clear(this.issueBox);
 
 		if (!(this.settings().issues || []).length)
-			this.issueBox.appendChild(E('p', { 'class': 'h5fan-note' }, [ _('The configuration was accepted as-is.') ]));
+			this.issueBox.appendChild(E('p', { 'class': 'h5fan-note' }, [ _('h5fan:The configuration was accepted as-is.') ]));
 		else
 			(this.settings().issues || []).forEach(function(issue) {
 				this.issueBox.appendChild(E('p', { 'class': 'h5fan-note is-warn' }, [
-					_('%1$s = %2$s: %3$s (using %4$s)').format(issue.option, dash(issue.value), issue.problem, issue.applied)
+					_('h5fan:%1$s = %2$s: %3$s (using %4$s)').format(issue.option, dash(issue.value), issue.problem, issue.applied)
 				]));
 			}, this);
 
@@ -3007,7 +3047,7 @@ render: function() {
 
 			if (!(this.status.events || []).length) {
 				this.eventBody.appendChild(E('tr', {}, [
-					E('td', { colspan: '4', 'class': 'h5fan-empty' }, [ _('No events recorded yet') ])
+					E('td', { colspan: '4', 'class': 'h5fan-empty' }, [ _('h5fan:No events recorded yet') ])
 				]));
 			}
 
@@ -3030,7 +3070,7 @@ render: function() {
 				return formatTemp(trips[i].temp_c);
 		}
 
-		return _('not declared');
+		return _('h5fan:not declared');
 	},
 
 	fillRows: function(node, entries) {
@@ -3043,25 +3083,25 @@ render: function() {
 
 	modeName: function(mode) {
 		if (mode === 'manual')
-			return _('Manual');
+			return _('h5fan:Manual');
 
 		if (mode === 'kernel')
-			return _('Kernel protection only');
+			return _('h5fan:Kernel protection only');
 
-		return _('Automatic');
+		return _('h5fan:Automatic');
 	},
 
 	profileName: function(profile) {
 		if (profile === 'silent')
-			return _('Quiet');
+			return _('h5fan:Quiet');
 
 		if (profile === 'performance')
-			return _('Performance');
+			return _('h5fan:Performance');
 
 		if (profile === 'custom')
-			return _('Custom');
+			return _('h5fan:Custom');
 
-		return _('Balanced');
+		return _('h5fan:Balanced');
 	},
 
 	/* ------------------------------------------------------- curve editor */
@@ -3128,7 +3168,7 @@ render: function() {
 		}
 
 		if (this.switchLabels && this.switchLabels[key])
-			this.switchLabels[key].textContent = this.values[key] === '1' ? _('Enabled') : _('Disabled');
+			this.switchLabels[key].textContent = this.values[key] === '1' ? _('h5fan:Enabled') : _('h5fan:Disabled');
 
 		if (this.sliderLabels && this.sliderLabels[key]) {
 			var n = num(this.values[key]);
@@ -3162,11 +3202,11 @@ render: function() {
 		this.editorPoints.forEach(L.bind(function(point, index) {
 			var tempInput = E('input', {
 				type: 'number', 'class': 'h5fan-node-input cbi-input-text', min: '0', max: '150', step: '1',
-				'aria-label': '%s #%d'.format(_('Temperature °C'), index + 1)
+				'aria-label': '%s #%d'.format(_('h5fan:Temperature °C'), index + 1)
 			});
 			var percentInput = E('input', {
 				type: 'number', 'class': 'h5fan-node-input cbi-input-text', min: '0', max: '100', step: '1',
-				'aria-label': '%s #%d'.format(_('Output %'), index + 1)
+				'aria-label': '%s #%d'.format(_('h5fan:Output %'), index + 1)
 			});
 			tempInput.value = point.temp === null || point.temp === undefined ? '' : String(point.temp);
 			percentInput.value = point.percent === null || point.percent === undefined ? '' : String(point.percent);
@@ -3182,7 +3222,7 @@ render: function() {
 
 			var delButton = E('button', {
 				'class': 'h5fan-icon-btn', type: 'button',
-				'aria-label': _('Delete point')
+				'aria-label': _('h5fan:Delete point')
 			}, [ iconSvg('trash') ]);
 			var tooFew = this.editorPoints.length <= 2;
 			delButton.disabled = tooFew;
@@ -3309,7 +3349,7 @@ render: function() {
 		var labelText = profileNames[key] ? this.profileName(profileNames[key]) : this.profileName('custom');
 
 		if (this.curveEditorTitle)
-			this.curveEditorTitle.textContent = '%s · %s'.format(labelText, _('Curve nodes'));
+			this.curveEditorTitle.textContent = '%s · %s'.format(labelText, _('h5fan:Curve nodes'));
 
 		if (this.rawCurveInput && (!document || document.activeElement !== this.rawCurveInput))
 			this.rawCurveInput.value = spec;
@@ -3331,26 +3371,26 @@ render: function() {
 	},
 
 	confirmRestart: function() {
-		return this.confirm(_('Restart the fan control service? The fan keeps its current output while the service restarts.'))
+		return this.confirm(_('h5fan:Restart the fan control service? The fan keeps its current output while the service restarts.'))
 			.then(L.bind(function(ok) {
 				if (!ok)
 					return null;
 
 				return fs.exec(INITD_CMD, [ 'restart' ]).then(L.bind(function(result) {
 					if (result && result.code !== 0)
-						this.notify(_('The service could not be restarted: %s').format(result.stderr || ''), 'danger');
+						this.notify(_('h5fan:The service could not be restarted: %s').format(result.stderr || ''), 'danger');
 					else
-						this.notify(_('Service restarted.'), 'info');
+						this.notify(_('h5fan:Service restarted.'), 'info');
 
 					return this.refresh();
 				}, this));
 			}, this)).catch(L.bind(function(err) {
-				this.notify(_('The service could not be restarted: %s').format(err.message || err), 'danger');
+				this.notify(_('h5fan:The service could not be restarted: %s').format(err.message || err), 'danger');
 			}, this));
 	},
 
 	confirmFactoryDefaults: function() {
-		return this.confirm(_('Restore every option to the values shipped with the package? Nothing is written until you save.'))
+		return this.confirm(_('h5fan:Restore every option to the values shipped with the package? Nothing is written until you save.'))
 			.then(L.bind(function(ok) {
 				if (!ok)
 					return null;
@@ -3362,14 +3402,14 @@ render: function() {
 				this.rebuildWidgets();
 				this.editorFromSpec(OPTIONS.curve_custom.def);
 				this.markDirty();
-				this.notify(_('Defaults loaded into the form. Save to store them.'), 'info');
+				this.notify(_('h5fan:Defaults loaded into the form. Save to store them.'), 'info');
 				return null;
 			}, this));
 	},
 
 	resetCustomCurve: function() {
 		this.editorFromSpec((OPTIONS[this.editingCurveKey] || OPTIONS.curve_custom).def);
-		this.notify(_('The default custom curve was loaded into the editor. Save to store it.'), 'info');
+		this.notify(_('h5fan:The default custom curve was loaded into the editor. Save to store it.'), 'info');
 	},
 
 	rebuildWidgets: function() {
@@ -3393,7 +3433,7 @@ render: function() {
 		 * the LuCI build the H5000M ships.
 		 */
 		return new Promise(function(resolve) {
-			ui.showModal(_('Please confirm'), [
+			ui.showModal(_('h5fan:Please confirm'), [
 				E('div', { 'style': 'margin-bottom:12px;line-height:1.6' },
 					messages.map(function(text) {
 						return E('p', {}, [ text ]);
@@ -3405,7 +3445,7 @@ render: function() {
 							ui.hideModal();
 							resolve(false);
 						}
-					}, [ _('Cancel') ]),
+					}, [ _('h5fan:Cancel') ]),
 					' ',
 					E('button', {
 						'class': 'btn cbi-button-positive important',
@@ -3413,7 +3453,7 @@ render: function() {
 							ui.hideModal();
 							resolve(true);
 						}
-					}, [ _('Continue') ])
+					}, [ _('h5fan:Continue') ])
 				])
 			]);
 		});
@@ -3434,7 +3474,7 @@ render: function() {
 			ev.preventDefault();
 
 		if (problems.length) {
-			this.notify([ _('Nothing was saved. Please correct:') ].concat(problems), 'danger');
+			this.notify([ _('h5fan:Nothing was saved. Please correct:') ].concat(problems), 'danger');
 			return Promise.resolve();
 		}
 
@@ -3442,12 +3482,12 @@ render: function() {
 
 		return proceed.then(function(confirmed) {
 			if (!confirmed) {
-				self.notify(_('Saving cancelled; your input is still in the form.'), 'warning');
+				self.notify(_('h5fan:Saving cancelled; your input is still in the form.'), 'warning');
 				return null;
 			}
 
 			if (!dirty.length) {
-				self.notify(_('No changes to save.'), 'info');
+				self.notify(_('h5fan:No changes to save.'), 'info');
 				return null;
 			}
 
@@ -3459,19 +3499,19 @@ render: function() {
 		var warnings = [];
 
 		if (this.original.enabled === '1' && this.values.enabled === '0')
-			warnings.push(_('The enhanced controller will be disabled and the fan will follow the kernel thermal policy only. Continue?'));
+			warnings.push(_('h5fan:The enhanced controller will be disabled and the fan will follow the kernel thermal policy only. Continue?'));
 
 		if (this.values.mode === 'manual' && isUInt(this.values.manual_pwm)) {
 			var value = parseInt(this.values.manual_pwm, 10);
 
 			if (value === 0)
-				warnings.push(_('Manual output 0 commands the fan to stop. Temperatures will rise; the kernel floor may still raise the output. Continue?'));
+				warnings.push(_('h5fan:Manual output 0 commands the fan to stop. Temperatures will rise; the kernel floor may still raise the output. Continue?'));
 			else if (value < 80)
-				warnings.push(_('Manual output below 80/255 often cannot keep the fan spinning under load. Continue?'));
+				warnings.push(_('h5fan:Manual output below 80/255 often cannot keep the fan spinning under load. Continue?'));
 		}
 
 		if (this.values.mode === 'auto' && this.values.curve === 'custom' && parseCurve(this.values.curve_custom).error)
-			warnings.push(_('The custom curve is not usable, so the controller would run its failsafe output continuously. Continue?'));
+			warnings.push(_('h5fan:The custom curve is not usable, so the controller would run its failsafe output continuously. Continue?'));
 
 		return warnings;
 	},
@@ -3497,9 +3537,9 @@ render: function() {
 			 * unsaved-changes flow. The controller watches the UCI file and
 			 * picks the committed values up without a restart.
 			 */
-			self.notify(_('Changes staged. Apply or discard them with the unsaved-changes indicator.'), 'info');
+			self.notify(_('h5fan:Changes staged. Apply or discard them with the unsaved-changes indicator.'), 'info');
 		}).catch(function(err) {
-			self.notify(_('Saving failed: %s').format((err && err.message) ? err.message : err), 'danger');
+			self.notify(_('h5fan:Saving failed: %s').format((err && err.message) ? err.message : err), 'danger');
 			throw err;
 		});
 	},
@@ -3509,11 +3549,11 @@ render: function() {
 
 		return fs.exec(APPLY_CMD, [ 'apply' ]).then(function(result) {
 			if (result && result.code !== 0)
-				throw new Error(String(result.stderr || '').trim() || _('the controller reported a failure'));
+				throw new Error(String(result.stderr || '').trim() || _('h5fan:the controller reported a failure'));
 
 			return result;
 		}).catch(function(err) {
-			self.notify(_('Applying failed: %s').format(err.message || err), 'danger');
+			self.notify(_('h5fan:Applying failed: %s').format(err.message || err), 'danger');
 			throw err;
 		});
 	}

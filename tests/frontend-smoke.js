@@ -211,7 +211,8 @@ function E(name, attrs, children) {
 const translations = new Map();
 
 function _(text) {
-	return String(text);
+	const s = String(text);
+	return s.startsWith('h5fan:') ? s.slice('h5fan:'.length) : s;
 }
 
 _.collect = function(text) {
@@ -708,7 +709,10 @@ async function main() {
 	check('QModem vendor fallback with valid value renders temperature not No data',
 		moduleQmodemTexts.some((t) => String(t).indexOf('41') !== -1 && String(t).indexOf('°C') !== -1) && moduleQmodemTexts.indexOf('No data') === -1,
 		JSON.stringify(moduleQmodemTexts));
-	check('versioned view file matches FAN_UI_VERSION and folds stamp into L.env.resource_version',
+		check('diagnostic strings are localized from the backend contract',
+		source.indexOf('localizeDiagText(thermal.basis)') !== -1 &&
+		source.indexOf('localizeDiagText(warning)') !== -1);
+check('versioned view file matches FAN_UI_VERSION and folds stamp into L.env.resource_version',
 		path.basename(VIEW) === `fancontrol-${viewVersion.replace(/\./g, '_')}.js` && L.env.resource_version.indexOf('h5fan-' + viewVersion) !== -1 && L.env.resource_version.indexOf('luci-base-stamp') !== -1,
 		L.env.resource_version);
 

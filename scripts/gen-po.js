@@ -14,6 +14,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const repo = path.join(__dirname, '..');
+const PREFIX = 'h5fan:';
 const PO = path.join(repo, 'po', 'zh_Hans', 'h5000m-fancontrol.po');
 
 const zh = {
@@ -301,6 +302,18 @@ const zh = {
 	'the controller reported a failure': '控制器报告失败',
 	unknown: '未知',
 	'used in the last cycle': '上一周期已使用',
+	'conservative fallback thresholds (%1$s/%2$s/%3$s C) selected state %4$s': '保守回退阈值（%1$s/%2$s/%3$s °C），选定状态 %4$s',
+	'kernel cooling maps selected state %1$s': '内核 cooling map 选定状态 %1$s',
+	'no pwm-fan cooling device; kernel floor unknown': '未找到 pwm-fan 散热设备，内核下限未知',
+	'exclusive control with no CPU reading: emergency state 3, full output': '独占控制且无 CPU 温度读数：紧急状态 3，全速输出',
+	'exclusive control, CPU at %1$s C raised the emergency state to %2$s': '独占控制，CPU 温度 %1$s °C 将紧急状态提升至 %2$s',
+	'exclusive control; no kernel cooling map demands an output': '独占控制；内核 cooling map 未要求输出',
+	'no CPU reading while the kernel shares fan control: full output': '内核共享风扇控制时无 CPU 温度读数：全速输出',
+	'no cpufreq cooling device is registered': '未注册 cpufreq 散热设备',
+	'no CPU thermal zone could be inspected': '无法读取 CPU thermal zone',
+	'thermal zone %1$s is using the user_space governor; CPU throttling is not being applied': 'thermal zone %1$s 使用 user_space governor，CPU 降频未生效',
+	'no hot or critical trip is declared in the devicetree': '设备树中未声明 hot 或 critical 触发点',
+
 	'user_space in use': '正处于 user_space',
 	'waiting to be restored': '待恢复',
 	'yes (PID %s)': '是（PID %s）',
@@ -335,7 +348,8 @@ function msgidsFromView() {
 		encoding: 'utf8',
 	});
 
-	return source.split('\n').filter((line) => line.length > 0);
+	return source.split('\n').filter((line) => line.length > 0)
+		.map((line) => line.slice(PREFIX.length));
 }
 
 function escapePo(text) {
@@ -372,9 +386,9 @@ function main() {
 		/* Multi-line msgid form keeps the file readable for long sentences. */
 		if (id.length > 72) {
 			out.push('msgid ""');
-			out.push(`"${escapePo(id)}"`);
+			out.push(`"${escapePo(PREFIX + id)}"`);
 		} else {
-			out.push(`msgid "${escapePo(id)}"`);
+			out.push(`msgid "${escapePo(PREFIX + id)}"`);
 		}
 
 		const translation = zh[id];
