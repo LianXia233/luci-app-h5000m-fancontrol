@@ -709,7 +709,7 @@ async function main() {
 		moduleQmodemTexts.some((t) => String(t).indexOf('41') !== -1 && String(t).indexOf('°C') !== -1) && moduleQmodemTexts.indexOf('No data') === -1,
 		JSON.stringify(moduleQmodemTexts));
 	check('versioned view file matches FAN_UI_VERSION and folds stamp into L.env.resource_version',
-		path.basename(VIEW) === `fancontrol-${viewVersion}.js` && L.env.resource_version.indexOf('h5fan-' + viewVersion) !== -1 && L.env.resource_version.indexOf('luci-base-stamp') !== -1,
+		path.basename(VIEW) === `fancontrol-${viewVersion.replace(/\./g, '_')}.js` && L.env.resource_version.indexOf('h5fan-' + viewVersion) !== -1 && L.env.resource_version.indexOf('luci-base-stamp') !== -1,
 		L.env.resource_version);
 
 	view.status.sensors = savedSensors;

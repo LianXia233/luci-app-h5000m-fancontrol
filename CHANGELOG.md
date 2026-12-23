@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.5.0-r2
+
+- 修正 LuCI 视图资源映射与打包守卫，递增 `PKG_RELEASE`。
+
 ## 3.5.0
 
 - **模组温度支持 QModem 厂商缓存，与 mt5700d 互斥二选一**：因 `luci-app-mt5700`

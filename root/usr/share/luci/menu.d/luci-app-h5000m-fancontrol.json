@@ -4,7 +4,7 @@
 		"order": 90,
 		"action": {
 			"type": "view",
-			"path": "h5000m/fancontrol-3.5.0"
+			"path": "h5000m/fancontrol-3_5_0"
 		},
 		"depends": {
 			"acl": [

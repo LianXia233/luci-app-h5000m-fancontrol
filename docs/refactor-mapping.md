@@ -163,7 +163,7 @@ CLI（严格保持既有语义）：
 `docs/status-api.md` 固定 JSON 字段表。字段清单不再手工维护：`h5000m-fancontrol schema`
 由写入器自身导出（`json::Value::paths()` 递归 `report::contract()` 生成的报告，数组折叠为
 `父[].子`），因此清单不可能与实现漂移。`tests/test-status-contract.sh` 在 CI 中双向比对：
-清单必须覆盖前端消费的每一个字段，且每个字段必须真的出现在 menu.d 指向的版本化视图（如 `fancontrol-3.5.0.js`）里，缺一边即失败。
+清单必须覆盖前端消费的每一个字段，且每个字段必须真的出现在 menu.d 指向的版本化视图（如 `fancontrol-3_5_0.js`）里，缺一边即失败。
 同一脚本还断言遗留 `key=value` 输出保留全部 2.x 键、未读传感器打印为空而非 `0`，
 并用隔离目录跑一次完整控制周期（写入 PWM、发布快照与事件、锁竞争时排队不覆写、
 风扇节点缺失时报 `pwm-missing` 且 `apply` 非零退出）。用于满足“前后端数据字段一致性”回归要求。

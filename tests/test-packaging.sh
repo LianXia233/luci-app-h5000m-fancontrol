@@ -107,8 +107,11 @@ const cargoToml = fs.readFileSync("src/Cargo.toml", "utf8");
 const pkgVersion = makefile.match(/^PKG_VERSION:=(.+)$/m)[1].trim();
 const crateVersion = cargoToml.match(/^version = "([^"]+)"$/m)[1].trim();
 assert.strictEqual(pkgVersion, crateVersion, "Makefile and Cargo.toml versions must match");
-assert.strictEqual(entry.action.path, "h5000m/fancontrol-" + pkgVersion,
-	"menu.d view path must carry the versioned filename for cache busting");
+const viewName = pkgVersion.replace(/\./g, "_");
+assert.strictEqual(entry.action.path, "h5000m/fancontrol-" + viewName,
+	"menu.d view path must carry the LuCI-safe versioned filename for cache busting");
+assert.ok(!entry.action.path.split("/").some((seg) => seg.includes(".")),
+	"LuCI replaces every dot in a module name with '/', so no path segment may contain a dot");
 assert.ok(fs.existsSync("htdocs/luci-static/resources/view/" + entry.action.path + ".js"),
 	"versioned view file referenced by menu.d must exist");
 const viewSrc = fs.readFileSync("htdocs/luci-static/resources/view/" + entry.action.path + ".js", "utf8");

@@ -33,7 +33,9 @@ var SVG_NS = 'http://www.w3.org/2000/svg';
  * LuCI version cache stamp: fold this UI release into resource_version so
  * locally required assets carry a fresh cache key. The primary cache-buster
  * for this single-file view is the versioned view filename itself
- * (h5000m/fancontrol-<version>), wired through menu.d.
+ * (h5000m/fancontrol-<version>, dots replaced by underscores), wired through menu.d.
+ * LuCI's compileClass turns every dot in a module name into '/', so the
+ * versioned filename must not contain dots.
  */
 if (typeof L !== 'undefined' && L.env) {
 	var rv = String(L.env.resource_version || '');

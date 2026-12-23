@@ -9,7 +9,7 @@
 cd src && cargo fmt --check
 cd src && cargo clippy --all-targets -- -D warnings
 cd src && cargo test --release                 # 单元 + 回归
-node --check htdocs/luci-static/resources/view/h5000m/fancontrol-*.js  # 按 menu.d action.path 定位版本化视图
+node --check "htdocs/luci-static/resources/view/$(sed -n 's/.*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' root/usr/share/luci/menu.d/luci-app-h5000m-fancontrol.json | head -n 1).js"  # 按 menu.d action.path 定位版本化视图
 node tests/frontend-smoke.js                   # 前端渲染检查
 node scripts/i18n-audit.js                     # 语言包覆盖率
 ./tests/test-status-contract.sh               # 契约 + 控制周期 + 失效路径
