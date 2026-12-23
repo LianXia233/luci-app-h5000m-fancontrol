@@ -48,20 +48,14 @@ pub struct Paths {
     pub lock_dir: PathBuf,
     /// `/proc` equivalent, used only for liveness checks.
     pub proc_root: PathBuf,
-    /// Fan plugin's own cached modem temperature file. Owned by this
-    /// controller and refreshed through mt5700d over ubus.
+    /// Fan plugin's own latest modem temperature snapshot, refreshed from
+    /// the mt5700d shared ring file by `crate::modem::Refresher`.
     pub module_cache: PathBuf,
-    /// Maximum accepted age of the module cache, in seconds.
+    /// Maximum accepted age of a modem sample (or snapshot), in seconds.
+    /// Defaults to 210 s (2 * 90 s period + 30 s margin).
     pub module_cache_max_age: u64,
-    /// Directory scanned for the legacy QModem style cache files.
-    pub legacy_cache_dir: PathBuf,
-    /// ubus object of the latest luci-app-mt5700 backend (`mt5700d`).
-    /// `None` disables the bridge, which the sandboxed tests rely on.
-    pub mt5700_ubus_object: Option<String>,
-    /// Path or name of the `ubus` executable.
-    pub ubus_bin: PathBuf,
-    /// UCI configuration file of luci-app-mt5700, read for `ubus_auth_key`.
-    pub mt5700_uci_config: PathBuf,
+    /// Read-only tmpfs ring cache exported by `mt5700d` (luci-app-mt5700 >= 2.3.0).
+    pub mt5700_ring_cache: PathBuf,
     /// Log socket used for syslog (`/dev/log`).
     pub syslog_socket: PathBuf,
 }
@@ -80,29 +74,6 @@ fn uint_from_env(key: &str, default: u64) -> u64 {
         .unwrap_or(default)
 }
 
-fn ubus_object_from_env() -> Option<String> {
-    if let Ok(value) = std::env::var("H5000M_FAN_MT5700_UBUS_OBJECT") {
-        let trimmed = value.trim();
-        if trimmed.is_empty()
-            || trimmed == "0"
-            || trimmed.eq_ignore_ascii_case("off")
-            || trimmed.eq_ignore_ascii_case("none")
-        {
-            return None;
-        }
-        return Some(trimmed.to_string());
-    }
-    // Backwards compatibility: scripts that pinned the retired TCP bridge to 0
-    // explicitly asked for no modem bridge.
-    if std::env::var("H5000M_FAN_MT5700M_RPC_PORT")
-        .ok()
-        .is_some_and(|value| value.trim() == "0")
-    {
-        return None;
-    }
-    Some("mt5700d".to_string())
-}
-
 impl Default for Paths {
     fn default() -> Self {
         Paths {
@@ -114,11 +85,8 @@ impl Default for Paths {
             lock_dir: PathBuf::from("/var/lock/h5000m-fancontrol.lock"),
             proc_root: PathBuf::from("/proc"),
             module_cache: PathBuf::from("/var/run/h5000m-fancontrol/modem-temperature"),
-            module_cache_max_age: 60,
-            legacy_cache_dir: PathBuf::from("/tmp"),
-            mt5700_ubus_object: Some("mt5700d".to_string()),
-            ubus_bin: PathBuf::from("ubus"),
-            mt5700_uci_config: PathBuf::from("/etc/config/mt5700d"),
+            module_cache_max_age: 210,
+            mt5700_ring_cache: PathBuf::from("/var/run/mt5700d/chiptemp-ring"),
             syslog_socket: PathBuf::from("/dev/log"),
         }
     }
@@ -138,11 +106,11 @@ impl Paths {
                 "H5000M_FAN_MT5700M_TEMP_CACHE",
                 "/var/run/h5000m-fancontrol/modem-temperature",
             ),
-            module_cache_max_age: uint_from_env("H5000M_FAN_MT5700M_TEMP_MAX_AGE", 60),
-            legacy_cache_dir: from_env("H5000M_FAN_LEGACY_CACHE_DIR", "/tmp"),
-            mt5700_ubus_object: ubus_object_from_env(),
-            ubus_bin: from_env("H5000M_FAN_UBUS_BIN", "ubus"),
-            mt5700_uci_config: from_env("H5000M_FAN_MT5700_UCI_CONFIG", "/etc/config/mt5700d"),
+            module_cache_max_age: uint_from_env("H5000M_FAN_MT5700M_TEMP_MAX_AGE", 210),
+            mt5700_ring_cache: from_env(
+                "H5000M_FAN_MT5700_RING_CACHE",
+                "/var/run/mt5700d/chiptemp-ring",
+            ),
             syslog_socket: from_env("H5000M_FAN_SYSLOG_SOCKET", "/dev/log"),
         }
     }
@@ -160,11 +128,8 @@ impl Paths {
             lock_dir: root.join("var/lock/h5000m-fancontrol.lock"),
             proc_root: root.join("proc"),
             module_cache: root.join("var/run/h5000m-fancontrol/modem-temperature"),
-            module_cache_max_age: 60,
-            legacy_cache_dir: root.join("tmp"),
-            mt5700_ubus_object: None,
-            ubus_bin: root.join("sbin/ubus"),
-            mt5700_uci_config: root.join("etc/config/mt5700d"),
+            module_cache_max_age: 210,
+            mt5700_ring_cache: root.join("var/run/mt5700d/chiptemp-ring"),
             syslog_socket: root.join("dev/log"),
         }
     }
@@ -226,21 +191,6 @@ pub fn list_dirs(parent: &Path, prefix: &str) -> Vec<PathBuf> {
                 continue;
             }
             if entry.path().is_dir() {
-                out.push(entry.path());
-            }
-        }
-    }
-    sort_by_trailing_index(&mut out);
-    out
-}
-
-/// List files whose name starts with `prefix`, naturally sorted.
-pub fn list_files(parent: &Path, prefix: &str) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(parent) {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with(prefix) && entry.path().is_file() {
                 out.push(entry.path());
             }
         }

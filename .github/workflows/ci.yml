@@ -60,7 +60,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y gettext shellcheck
 
       - name: JavaScript syntax
-        run: node --check htdocs/luci-static/resources/view/h5000m/fancontrol.js
+        run: node --check "htdocs/luci-static/resources/view/$(sed -n 's/.*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' root/usr/share/luci/menu.d/luci-app-h5000m-fancontrol.json | head -n 1).js"
 
       - name: Browser-faithful render checks
         run: node tests/frontend-smoke.js

@@ -26,7 +26,20 @@ var CFG = 'h5000m_fancontrol';
 var SID = 'settings';
 var TAB_KEY = 'luci.h5000m-fancontrol.tab';
 var REFRESH_SECONDS = 5;
+var FAN_UI_VERSION = '3.4.0';
 var SVG_NS = 'http://www.w3.org/2000/svg';
+
+/*
+ * LuCI version cache stamp: fold this UI release into resource_version so
+ * locally required assets carry a fresh cache key. The primary cache-buster
+ * for this single-file view is the versioned view filename itself
+ * (h5000m/fancontrol-<version>), wired through menu.d.
+ */
+if (typeof L !== 'undefined' && L.env) {
+	var rv = String(L.env.resource_version || '');
+	if (rv.indexOf('h5fan-' + FAN_UI_VERSION) === -1)
+		L.env.resource_version = (rv ? rv + ' ' : '') + 'h5fan-' + FAN_UI_VERSION;
+}
 
 /*
  * Reference bands are this project's own assessment, aligned with the knee
@@ -929,7 +942,7 @@ function mountTempBar(slot) {
 		var width = has ? (INNER * clamp((val - bandMin) / span, 0, 1)) : 0;
 		var statusText = _(stateName(status));
 
-		valueText.textContent = has ? formatTemp(val) : (status === 'stale' ? _('Stale') : _('Unknown'));
+		valueText.textContent = has ? formatTemp(val) : (status === 'missing' ? _('No data') : (status === 'stale' ? _('Stale') : _('Unknown')));
 		valueText.setAttribute('class', 'h5fan-bar-value is-' + tone);
 
 		fill.setAttribute('width', has ? width.toFixed(2) : '0');
@@ -940,15 +953,18 @@ function mountTempBar(slot) {
 		iconGroup.setAttribute('class', 'h5fan-bar-icon-g is-' + tone);
 
 		var sourceLabel = readingSourceText(state);
+		var moduleNoData = !has && slot.id === 'module' && status === 'missing';
 		var leftNote = has ? (sourceLabel || _('live sample')) : statusText;
-		if (!has && state.error)
+		if (moduleNoData)
+			leftNote = _('No data') + ' · mt5700d';
+		else if (!has && state.error)
 			leftNote = statusText + ' · ' + state.error;
 		else if (!has && sourceLabel)
 			leftNote = statusText + ' · ' + sourceLabel;
 
 		noteText.textContent = fitText(leftNote, 158, 10.5);
-		ageText.textContent = fitText(known(state.age_s) ? formatAge(state.age_s) : statusText, 96, 10.5);
-		tip.textContent = [ _(slot.title), leftNote, known(state.age_s) ? formatAge(state.age_s) : '' ]
+		ageText.textContent = moduleNoData ? '90 s' : fitText(known(state.age_s) ? formatAge(state.age_s) : statusText, 96, 10.5);
+		tip.textContent = [ _(slot.title), leftNote, (!has && state.error && moduleNoData) ? state.error : '', known(state.age_s) ? formatAge(state.age_s) : '' ]
 			.filter(function(part) { return !!part; }).join(' · ');
 		svg.setAttribute('aria-label', tip.textContent);
 	};
@@ -1756,6 +1772,8 @@ styleNode: function() {
 			'@keyframes h5fan-hero-spin{to{transform:rotate(360deg)}}',
 			'.h5fan-head-titles{min-width:0}',
 			'.h5fan-head h2{margin:0;font-size:19px;line-height:1.25;font-weight:700;color:var(--text-color-high,#0f172a)}',
+			'.h5fan-title-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}',
+			'.h5fan-ver-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.5;background:rgba(14,165,233,.14);color:#0284c7;border:1px solid rgba(14,165,233,.3)}',
 			'.h5fan-head-sub{margin:3px 0 0;font-size:12px;color:var(--text-color-medium,#64748b)}',
 			'.h5fan-head-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}',
 			'.h5fan-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:8px;font-size:11.5px;line-height:1.5;background:rgba(127,127,127,.1);color:var(--text-color-medium,#475569)}',
@@ -1994,7 +2012,10 @@ styleNode: function() {
 			E('div', { 'class': 'h5fan-head-main' }, [
 				E('div', { 'class': 'h5fan-head-badge' }, [ mountHeroFan() ]),
 				E('div', { 'class': 'h5fan-head-titles' }, [
-					E('h2', {}, [ _('H5000M cooling management') ]),
+					E('div', { 'class': 'h5fan-title-row' }, [
+						E('h2', {}, [ _('H5000M cooling management') ]),
+						E('span', { 'class': 'h5fan-ver-chip' }, [ 'v' + FAN_UI_VERSION ])
+					]),
 					E('p', { 'class': 'h5fan-head-sub' }, [ _('Live controller snapshot and thermal protection') ]),
 					this.headChips
 				])
@@ -2883,7 +2904,7 @@ render: function() {
 
 			this.monitorBody.appendChild(E('tr', {}, [
 				E('td', {}, [ _(reading.title || slot.title || reading.id) ]),
-				E('td', {}, [ has ? formatTemp(reading.value_c) : _('Unknown') ]),
+				E('td', {}, [ has ? formatTemp(reading.value_c) : (reading.status === 'missing' ? _('No data') : _('Unknown')) ]),
 				E('td', {}, [ tag(_(stateName(reading.status)), tagTone === 'muted' ? null : tagTone) ]),
 				E('td', { 'class': 'h5fan-hide-sm' }, [ dash(reading.source) ]),
 				E('td', {}, [ formatAge(reading.age_s) ]),

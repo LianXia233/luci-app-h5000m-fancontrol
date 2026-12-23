@@ -51,11 +51,11 @@ export H5000M_FAN_RUN_DIR="${TMP}/var/run"
 export H5000M_FAN_LOCK_DIR="${TMP}/var/lock/h5000m-fancontrol.lock"
 export H5000M_FAN_PROC_ROOT="${TMP}/proc"
 export H5000M_FAN_MT5700M_TEMP_CACHE="${TMP}/var/run/h5000m-fancontrol/modem-temperature"
-# The contract tests run without the mt5700 manager: keep the ubus bridge off so
-# the controller never calls a real ubus service while testing.
-export H5000M_FAN_MT5700_UBUS_OBJECT=0
+# The contract tests run with an isolated tmpfs ring path so no real mt5700d
+# shared ring file can leak into sandbox assertions.
+export H5000M_FAN_MT5700_RING_CACHE="${TMP}/var/run/mt5700d/chiptemp-ring"
 
-VIEW='htdocs/luci-static/resources/view/h5000m/fancontrol.js'
+VIEW="htdocs/luci-static/resources/view/$(sed -n 's/.*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' root/usr/share/luci/menu.d/luci-app-h5000m-fancontrol.json | head -n 1).js"
 [ -f "${VIEW}" ] || fail 'the LuCI view is missing'
 
 # Every field the page consumes, in contract notation.

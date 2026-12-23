@@ -9,7 +9,7 @@
 cd src && cargo fmt --check
 cd src && cargo clippy --all-targets -- -D warnings
 cd src && cargo test --release                 # 单元 + 回归
-node --check htdocs/luci-static/resources/view/h5000m/fancontrol.js
+node --check htdocs/luci-static/resources/view/h5000m/fancontrol-*.js  # 按 menu.d action.path 定位版本化视图
 node tests/frontend-smoke.js                   # 前端渲染检查
 node scripts/i18n-audit.js                     # 语言包覆盖率
 ./tests/test-status-contract.sh               # 契约 + 控制周期 + 失效路径
@@ -31,7 +31,7 @@ GitHub Actions 的 `ci.yml` 就是上面这些，分成 `rust`、`frontend`、`r
 
 ## 覆盖内容
 
-### `src/`（115 个单元测试 + 39 个回归测试）
+### `src/`（112 个单元测试 + 40 个回归测试）
 
 | 位置 | 覆盖 |
 |---|---|
@@ -39,7 +39,7 @@ GitHub Actions 的 `ci.yml` 就是上面这些，分成 `rust`、`frontend`、`r
 | `config.rs` | 出厂默认值、`off`→`kernel`、限幅并记录 issue、曲线选择、失效保护下限、策略指纹 |
 | `uci.rs` | 命名/匿名段、引号与转义、`list`、重复选项、未知指令只告警 |
 | `sensor.rs` | 毫度换算、−40…150 区间、畸形值、厂商报文解析（含第二个 `=`、首行优先、>125 拒绝）、模组缓存四舍五入 |
-| `modem.rs` | mt5700 RPC 应答 `data` 字段提取（含转义）、12 路结温取最高（65535 失败值与越界剔除）、缓存原子写、30 秒节流与 0 端口禁用、模拟管理器端到端 |
+| `modem.rs` | 解析 mt5700d tmpfs 环形缓存最后一条有效样本（跳过 `key=value` 头、剔除越界/65535）、快照原子写、无数据/陈旧/未来时间戳清除快照、90 秒节流与同频读取 |
 | `safety.rs` | 设备树大端属性读取、档位 >255 拒绝、所有权字符串、遗留 `user_space` 恢复（含越界路径不写入）、governor 被接管时判定保护不完整 |
 | `state.rs` | 快照往返、缺失/垃圾字段保持未知、2.x 快照仍可读、重复键、陈旧判定、换行不能伪造新字段 |
 | `controller.rs` | 三模式、滞回、降速延迟、失效保护不受延迟影响、下限抬高、控制来源透传 |
@@ -105,10 +105,9 @@ GitHub Actions 的 `ci.yml` 就是上面这些，分成 `rust`、`frontend`、`r
 - 六标签页实机渲染与交互：三卡片概览（涡轮风扇图、输出仪表、状态卡含控制
   温度/归因）、温度带五传感器（CPU/PHY/双射频/5G 模组）、LuCI 原生未保存
   更改指示器的暂存与应用。
-- 5G 模组温度桥接：通过 `ubus call mt5700d at`（携带 `ubus_auth_key`）在独立工作
-  线程 15 秒节流查询，原子写入插件自缓存
-  `/var/run/h5000m-fancontrol/modem-temperature`（60 秒新鲜度），模组传感器
-  在状态契约与温度页实时显示。
+- 5G 模组温度联动（3.4.0 起）：改为纯文件消费 mt5700d 每 90 秒原子写入的
+  `/var/run/mt5700d/chiptemp-ring`，风扇同频读取并自缓存
+  `/var/run/h5000m-fancontrol/modem-temperature`（210 秒新鲜度上限）；无数据时显示「无数据」。
 - 自动模式控制循环：多传感器取最大、目标/请求/寄存器回读一致、降速延迟、
   内核下限并列展示、logread 控制事件按 5 秒周期落盘。
 

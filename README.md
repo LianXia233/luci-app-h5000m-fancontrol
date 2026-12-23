@@ -1,10 +1,10 @@
 <div align="center">
 
-# 🌀 H5000M Fan Control (v3.3.0)
+# 🌀 H5000M Fan Control (v3.4.0)
 
 **面向 Hiveton H5000M 5G CPE 的高性能原生 Rust 智能风扇温控管理系统**
 
-[![Version](https://img.shields.io/badge/Version-v3.3.0--r1-blue?style=flat-square&logo=git&logoColor=white)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v3.4.0--r1-blue?style=flat-square&logo=git&logoColor=white)](CHANGELOG.md)
 [![CI](https://img.shields.io/github/actions/workflow/status/LianXia233/luci-app-h5000m-fancontrol/ci.yml?branch=main&label=CI%20Check&style=flat-square&logo=githubactions&logoColor=white)](https://github.com/LianXia233/luci-app-h5000m-fancontrol/actions/workflows/ci.yml)
 [![Build Release](https://img.shields.io/github/actions/workflow/status/LianXia233/luci-app-h5000m-fancontrol/release.yml?branch=main&label=Build%20Release&style=flat-square&logo=githubactions&logoColor=white)](https://github.com/LianXia233/luci-app-h5000m-fancontrol/actions/workflows/release.yml)
 [![Platform](https://img.shields.io/badge/Platform-MediaTek%20Filogic%20MT7987A-FF6B35?style=flat-square)](#-运行环境与硬件兼容性)
@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg?style=flat-square)](LICENSE)
 
 <p align="center">
-  <b>原生零依赖 Rust 守护引擎 · 12 路 5G 模组结温 ubus 融合与自缓存 · 拟物渐变矢量 SVG 涡轮仪表盘</b><br>
+  <b>原生零依赖 Rust 守护引擎 · 5G 模组温度 tmpfs 环形缓存共享与自缓存 · 拟物渐变矢量 SVG 涡轮仪表盘</b><br>
   多传感器融合控温 · 4 档智能风扇曲线 · 启停助推 · 温度滞回与降速防抖 · 完整保留 Linux 内核热安全保护
 </p>
 
@@ -23,7 +23,7 @@
 ## 📸 界面预览
 
 <div align="center">
-  <img src="docs/fan-control-ui.png" alt="散热管理界面（3.3.0 动态 SVG 桌面排版）" width="880" style="max-width: 100%; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.15);" />
+  <img src="docs/fan-control-ui.png" alt="散热管理界面（动态 SVG 桌面排版）" width="880" style="max-width: 100%; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.15);" />
   <p><sub>图 1：H5000M 散热控制台桌面概览（全量动态 SVG：涡轮风扇、实际/目标双圆环、五温区阈值条带，自适应宽屏与深色主题）</sub></p>
   <details>
     <summary>查看移动端自适应排版预览（390px 宽屏手机）</summary>
@@ -42,9 +42,10 @@
 | 特性维度 | 说明与设计规范 |
 |:---|:---|
 | ⚡ **零依赖 Rust 守护引擎** | `/usr/sbin/h5000m-fancontrol` 采用纯静态 aarch64-musl 编译，零外部 crates.io 运行时依赖；procd 前台常驻守护，配置变更通过 `SIGHUP` 信号毫秒级热重载，避免风扇停转颠簸。 |
-| 🌡️ **多传感器精准融合** | 统一采集 CPU SoC 核心、以太网 PHY、Wi-Fi 射频芯片及通过最新版 `luci-app-mt5700` 的 **ubus 对象 `mt5700d`** 桥接（自动携带 `ubus_auth_key`）的 **5G 模组 12 路芯片结温最高值**，由插件后台线程自缓存 60 秒新鲜度；不可读或超时传感器判定为 `null`，绝不武断折算为 0℃。 |
+| 🌡️ **多传感器精准融合** | 统一采集 CPU SoC 核心、以太网 PHY、Wi-Fi 射频芯片及 5G 模组温度：**3.4.0 起不再调用 ubus 或下发 AT 指令**，而是与 `luci-app-mt5700 >= 2.3.0` 联动——`mt5700d` 每 90 秒（1 分 30 秒）把 `AT^CHIPTEMP?` 最高有效结温原子写入内存（tmpfs）环形缓存 `/var/run/mt5700d/chiptemp-ring`，本插件以同样 90 秒频率读取并自缓存到本地快照（210 秒新鲜度上限）；无有效或新鲜样本时温度条与监控表格直接显示「**无数据**」，绝不折算为 0℃。 |
 | 🛡️ **坚守内核热安全红线** | 绝不将 CPU thermal zone 强制切换为 `user_space` 策略；完整保留 Linux 内核的硬件级 CPU 降频、hot 与 critical 临界过热关机熔断保护，风扇控制器仅接管 cooling-maps。 |
 | 🌀 **4 档调速曲线与滞回防抖** | 内置**静音**、**均衡**、**性能**与**自定义**（线性插值）调速曲线；支持起转脉冲助推（Start Boost）、温度滞回（Hysteresis）与降速延时，彻底消灭转速频繁来回跳变的扰人噪音。 |
+| 🔖 **LuCI 版本缓存戳** | 视图文件采用版本化命名（`fancontrol-<版本>.js`），`menu.d` 路径随版本同步变化，彻底绕过 uhttpd `Last-Modified: 1970` 与浏览器静态缓存；同时把 `h5fan-<版本>` 并入 `L.env.resource_version`，页头常驻 `v<版本>` 徽标便于核对。 |
 | 🎛️ **6 大现代化 LuCI 控制台（全动态 SVG）** | 包含 **总览**、**风扇控制**、**曲线设定**、**温度监控**、**系统设置** 与 **诊断日志**；图标、开关、风扇、双仪表、温度条、曲线十字准星、PWM 条与内核 trip 标尺全部为原生 SVG 绘制，桌面宽屏/平板/手机多断点自适应，跟随 LuCI 深浅主题变量。 |
 | 📋 **结构化状态契约** | `h5000m-fancontrol status json` 提供严格的只读快照输出，具备 JSON 字段契约规范；向后兼容 2.x 的 `key=value` 输出。 |
 
@@ -70,7 +71,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 cp openwrt-sdk-build.pem /etc/apk/keys/h5000m-build.pem
 
 # 3. 安装主包与中文语言包
-apk add luci-app-h5000m-fancontrol-3.3.0-r1.apk luci-i18n-h5000m-fancontrol-zh-cn-*.apk
+apk add luci-app-h5000m-fancontrol-3.4.0-r1.apk luci-i18n-h5000m-fancontrol-zh-cn-*.apk
 ```
 
 > [!TIP]

@@ -4,11 +4,15 @@
 		"order": 90,
 		"action": {
 			"type": "view",
-			"path": "h5000m/fancontrol"
+			"path": "h5000m/fancontrol-3.4.0"
 		},
 		"depends": {
-			"acl": [ "luci-app-h5000m-fancontrol" ],
-			"uci": { "h5000m_fancontrol": true }
+			"acl": [
+				"luci-app-h5000m-fancontrol"
+			],
+			"uci": {
+				"h5000m_fancontrol": true
+			}
 		}
 	}
 }

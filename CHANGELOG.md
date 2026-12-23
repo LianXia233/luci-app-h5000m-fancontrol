@@ -1,5 +1,38 @@
 # Changelog
 
+## 3.4.0
+
+- **模组温度改为两插件文件联动（彻底去 ubus/AT 通道）**：
+  - 废弃 3.3.0 的 `ubus call mt5700d at` 后台查询线程与鉴权参数解析，也不再读取
+    `/tmp/cache_base_info_*` 等旧 QModem 厂商缓存。根因是旧 ubus `at` 返回的是
+    `{"id":...,"result":...}` 信封而非顶层 `data` 字符串，且 `mt5700d` 的
+    `StateCache` 只在前端活跃窗口内维持后台轮询，页面未打开时温度读数不更新。
+  - 配套要求 `luci-app-mt5700 >= 2.3.0`：其 `mt5700d` 后端每 **90 秒（1 分 30 秒）**
+    自采 `AT^CHIPTEMP?` 最高有效结温，压入 32 槽位内存环形缓冲并原子写入 tmpfs
+    文件 `/var/run/mt5700d/chiptemp-ring`（失败轮不推进 `updated`）。
+  - 本插件守护进程 `modem::Refresher` 以同样 **90 秒**频率直接读该本地 tmpfs
+    文本文件（无子进程、无 socket、无串口争抢），取最后一条有效样本行（剔除
+    `65535`/越界值），校验样本时间戳未明显超前且年龄不超过
+    `H5000M_FAN_MT5700M_TEMP_MAX_AGE`（默认 **210 秒**）后，原子写入本插件自己的
+    `/var/run/h5000m-fancontrol/modem-temperature`（`temperature=`、`updated=` 保留
+    样本原始时间戳、`source=mt5700d-ring`）；无有效/新鲜样本则删除该快照。
+- **「无数据」明确展示**：模组（及所有 `missing` 状态）传感器在动态 SVG 温度条和
+  温度监控表中显示「无数据 / No data」，SVG 角注显示 `mt5700d` 与 90 s 周期提示，
+  完整原因放在悬浮 `<title>` 与诊断页；语言包新增 `'No data': '无数据'`。保留
+  `status: "missing"`、`value_c: null` 与非空 `error` 字段契约。
+- **LuCI 版本缓存戳与文件名防陈旧**：
+  - 视图文件改为版本化路径 `view/h5000m/fancontrol-3.4.0.js`，`menu.d` 的
+    `action.path` 同步改为 `h5000m/fancontrol-3.4.0`，每次升级 URL 路径本身变化，
+    彻底绕过 uhttpd `Last-Modified: 1970` 与浏览器 `cache: true` 模块缓存；
+  - 视图内把 `h5fan-3.4.0` 并入 `L.env.resource_version`（保留原值、幂等去重）；
+  - 页头标题旁新增 `v3.4.0` 版本胶囊徽标；`test-packaging.sh` 新增强制守卫：
+    `Makefile PKG_VERSION`、`src/Cargo.toml version`、`FAN_UI_VERSION` 与
+    `menu.d` 版本化文件名四者必须一致；测试与 CI 均改为从 `menu.d` 动态定位视图。
+- **清理后端配置项**：移除 `H5000M_FAN_MT5700_UBUS_OBJECT`、`H5000M_FAN_UBUS_BIN`、
+  `H5000M_FAN_MT5700_UCI_CONFIG`、`H5000M_FAN_LEGACY_CACHE_DIR` 相关代码，新增
+  `H5000M_FAN_MT5700_RING_CACHE`（默认 `/var/run/mt5700d/chiptemp-ring`），
+  `H5000M_FAN_MT5700M_TEMP_MAX_AGE` 默认值由 60 调整为 210 秒。
+
 ## 3.3.0
 
 - **模组温度接入最新版 `luci-app-mt5700` 并自缓存**：移除旧的

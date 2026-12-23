@@ -132,7 +132,7 @@ fn module_cache_respects_freshness_and_rejects_future_timestamps() {
         "43.6 rounds to 44"
     );
 
-    let stale_now = now + 120;
+    let stale_now = now + fixture.paths.module_cache_max_age + 1;
     let sensors = h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, stale_now);
     assert_eq!(sensors.value(SensorId::Module), None, "stale is unknown");
     assert_eq!(
@@ -150,33 +150,66 @@ fn module_cache_respects_freshness_and_rejects_future_timestamps() {
 }
 
 #[test]
-fn legacy_modem_cache_is_scanned_and_range_checked() {
-    let fixture = prepared("legacy-cache");
+fn stray_tmp_vendor_cache_files_are_ignored() {
+    let fixture = prepared("no-legacy-fallback");
+    let stray_dir = fixture.paths.lock_dir.parent().unwrap().join("tmp");
     common::write(
-        &fixture.paths.legacy_cache_dir.join("cache_base_info_1"),
-        "{\"data\":[{\"key\":\"temperature\",\"unit\":\"C\",\"value\":\"-70\"},{\"key\":\"rssi\",\"value\":\"-40\"}]}\n",
+        &stray_dir.join("cache_base_info_1"),
+        "{\"data\":[{\"key\":\"temperature\",\"value\":\"38.9\"}]}\n",
     );
     let probe = StubProbe::new();
     let sensors = h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, 1000);
     assert_eq!(
         sensors.value(SensorId::Module),
         None,
-        "-70 C is out of range and must not become a reading"
+        "legacy /tmp cache files are never used as a fallback"
     );
+    assert_eq!(
+        sensors.get(SensorId::Module).unwrap().state,
+        h5000m_fancontrol::sensor::SensorState::Missing
+    );
+    assert!(sensors.get(SensorId::Module).unwrap().error.is_some());
+}
+
+#[test]
+fn mt5700d_ring_cache_roundtrip_drives_module_sensor_and_clears_on_missing() {
+    let fixture = prepared("ring-roundtrip");
+    let ring = &fixture.paths.mt5700_ring_cache;
+    let now = 10_000u64;
     common::write(
-        &fixture.paths.legacy_cache_dir.join("cache_base_info_1"),
-        "{\"data\":[{\"key\":\"temperature\",\"value\":\"38.9\"}]}\n",
+        ring,
+        format!(
+            "version=1\ninterval=90\ncount=2\nupdated={}\n{} 41.2\n{} 44.6\n",
+            now,
+            now - 90,
+            now
+        )
+        .as_str(),
     );
-    let sensors = h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, 1000);
+    let refresher = h5000m_fancontrol::modem::Refresher::default();
+    assert_eq!(refresher.read_once(&fixture.paths, now), Some(44.6));
+    let probe = StubProbe::new();
+    let sensors = h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, now);
     assert_eq!(
         sensors.value(SensorId::Module),
-        Some(38),
-        "the legacy member is read as an integer, like grep -Eo did"
+        Some(45),
+        "44.6 rounds to 45"
     );
     assert_eq!(
         sensors.get(SensorId::Module).unwrap().source.as_deref(),
-        Some("legacy-cache")
+        Some("modem-cache")
     );
+
+    // Ring removed -> next 90s tick removes snapshot -> status becomes missing.
+    std::fs::remove_file(ring).unwrap();
+    refresher.read_once(&fixture.paths, now + 90);
+    let sensors = h5000m_fancontrol::sensor::sample_all(&fixture.paths, &probe, now + 90);
+    assert_eq!(sensors.value(SensorId::Module), None);
+    assert_eq!(
+        sensors.get(SensorId::Module).unwrap().state,
+        h5000m_fancontrol::sensor::SensorState::Missing
+    );
+    assert!(sensors.get(SensorId::Module).unwrap().error.is_some());
 }
 
 #[test]

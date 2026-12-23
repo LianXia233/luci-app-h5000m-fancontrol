@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Frontend smoke check for view/h5000m/fancontrol.js.
+ * Frontend smoke check for the LuCI view referenced by menu.d.
  *
  * This is a deliberately browser-faithful stub, not a convenience one. The
  * lesson it exists to catch: an `E('svg', ...)` helper that special-cases the
@@ -21,7 +21,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const VIEW = path.join(__dirname, '..', 'htdocs', 'luci-static', 'resources', 'view', 'h5000m', 'fancontrol.js');
+const MENU = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'root', 'usr', 'share', 'luci', 'menu.d', 'luci-app-h5000m-fancontrol.json'), 'utf8'));
+const VIEW = path.join(__dirname, '..', 'htdocs', 'luci-static', 'resources', 'view', `${MENU['admin/system/h5000m_fancontrol'].action.path}.js`);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
@@ -364,6 +365,7 @@ const modules = {
 const L = {
 	bind(fn, self) { return fn.bind(self); },
 	url() { return '#'; },
+	env: { resource_version: 'luci-base-stamp' },
 };
 
 const window = {
@@ -688,6 +690,21 @@ async function main() {
 	check('fresh module cache reading with status ok renders an unhatched value bar',
 		parseFloat(moduleFillLive.attributes.width) > 0 && moduleHatchLive.attributes.display === 'none',
 		JSON.stringify(moduleFillLive.attributes));
+	view.status.sensors = savedSensors.map((item) => item.id === 'module'
+		? Object.assign({}, item, { status: 'missing', valid: false, value_c: null, age_s: null, error: 'no fresh mt5700d ring sample' }) : item);
+	view.paint.call(view);
+	const moduleMissingTexts = collect(barSvg[4]).filter((node) => node.tagName === 'TEXT').map((node) => node.textContent);
+	check('missing module reading shows No data in SVG bar', moduleMissingTexts.indexOf('No data') !== -1, JSON.stringify(moduleMissingTexts));
+	const monitorRows = collect(view.monitorBody).filter((node) => node.tagName === 'TR');
+	const moduleRow = monitorRows.filter((row) => collect(row).some((n) => n.tagName === 'TD' && n.textContent === '5G modem'))[0];
+	check('missing module reading shows No data in monitor table',
+		!!moduleRow && collect(moduleRow).filter((n) => n.tagName === 'TD').some((n) => n.textContent === 'No data'));
+	const versionMatch = source.match(/var FAN_UI_VERSION = '([^']+)'/);
+	const viewVersion = versionMatch ? versionMatch[1] : '';
+	check('versioned view file matches FAN_UI_VERSION and folds stamp into L.env.resource_version',
+		path.basename(VIEW) === `fancontrol-${viewVersion}.js` && L.env.resource_version.indexOf('h5fan-3.4.0') !== -1 && L.env.resource_version.indexOf('luci-base-stamp') !== -1,
+		L.env.resource_version);
+
 	view.status.sensors = savedSensors;
 	view.paint.call(view);
 

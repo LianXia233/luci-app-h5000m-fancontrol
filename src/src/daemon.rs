@@ -298,9 +298,8 @@ pub fn run(paths: &Paths, signals: &Signals) -> ControlResult {
             break;
         }
         let now = platform::wall_now();
-        // Refresh the fan plugin's own modem temperature cache on a worker
-        // thread over ubus (never blocks the fan loop); the cycle below reads
-        // whatever is already cached on disk.
+        // Every 90 s read mt5700d's shared tmpfs ring file (never ubus/AT) and
+        // update the local snapshot; the cycle below reads that snapshot.
         modem_cache.refresh(paths, now);
         let previous = Snapshot::read(paths);
         let settings = Settings::load(paths).unwrap_or_default();

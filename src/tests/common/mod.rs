@@ -116,7 +116,6 @@ impl Fixture {
         std::fs::create_dir_all(&paths.run_dir).expect("run dir");
         std::fs::create_dir_all(&paths.proc_root).expect("proc dir");
         std::fs::create_dir_all(paths.uci_config.parent().unwrap()).expect("etc dir");
-        std::fs::create_dir_all(&paths.legacy_cache_dir).expect("tmp dir");
         Fixture {
             hwmon_index: Cell::new(1),
             cooling_index: Cell::new(0),

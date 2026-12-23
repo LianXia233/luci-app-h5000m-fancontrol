@@ -267,6 +267,7 @@ const zh = {
 	Time: '时间',
 	Unavailable: '不可用',
 	Unknown: '未知',
+	'No data': '无数据',
 	'Unsaved changes were discarded.': '已放弃未保存的更改。',
 	Updated: '更新时间',
 	'Used when no sensor or no usable curve is available; the range keeps it above 75%.':
@@ -353,7 +354,7 @@ function main() {
 
 	/* A complete header keeps msgfmt and LuCI's i18n tooling quiet. */
 	const header = [
-		'Project-Id-Version: luci-app-h5000m-fancontrol 3.3.0',
+		'Project-Id-Version: luci-app-h5000m-fancontrol 3.4.0',
 		'POT-Creation-Date: 2026-10-25 12:00+0800',
 		'PO-Revision-Date: 2026-10-25 12:00+0800',
 		'Last-Translator: \n',

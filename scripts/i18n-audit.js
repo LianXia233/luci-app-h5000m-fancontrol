@@ -17,7 +17,9 @@ const fs = require('fs');
 const path = require('path');
 
 const repo = path.join(__dirname, '..');
-const VIEW = path.join(repo, 'htdocs', 'luci-static', 'resources', 'view', 'h5000m', 'fancontrol.js');
+const menu = JSON.parse(fs.readFileSync(path.join(repo, 'root', 'usr', 'share', 'luci', 'menu.d', 'luci-app-h5000m-fancontrol.json'), 'utf8'));
+const viewPath = menu['admin/system/h5000m_fancontrol'].action.path;
+const VIEW = path.join(repo, 'htdocs', 'luci-static', 'resources', 'view', `${viewPath}.js`);
 const PO = path.join(repo, 'po', 'zh_Hans', 'h5000m-fancontrol.po');
 
 const args = process.argv.slice(2);

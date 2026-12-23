@@ -55,23 +55,20 @@ ls -l /var/run/h5000m-fancontrol/modem-temperature
 - 射频：优先 hwmon（`mt799*`/`wifi`/`radio`）。只有该槽位为空时才会执行
   `iwpriv ra0|rai0 stat`；设备上没有 `iwpriv` 时页面会显示
   「iwpriv is not installed」并把它当作不可用，不影响其他传感器。
-- 5G 模组：读风扇插件自己的缓存文件
-  `/var/run/h5000m-fancontrol/modem-temperature` 中的 `temperature=` 与 `updated=`；
-  超过 `H5000M_FAN_MT5700M_TEMP_MAX_AGE`（默认 60 秒）即判为过期，回退扫描
-  `/tmp/cache_base_info_*`、`/tmp/cache_*info*`。**过期与缺失都不会被当成 0 °C**。
-- 模组温度一直缺失时，按顺序检查：
-  1. `ubus list | grep mt5700d` 与 `pgrep -a mt5700d` —— 最新版
-     `luci-app-mt5700` 的 Rust `mt5700d` 后端必须在线（3.3.0 起不再使用
-     `at-webserver` 的 TCP 8765 端口）；
-  2. 手工验证 ubus 通道：`ubus call mt5700d at '{"cmd":"AT^CHIPTEMP?"}'`，若
-     `mt5700d` 配置了 `ubus_auth_key`，加上参数：
-     `ubus call mt5700d at "{\"cmd\":\"AT^CHIPTEMP?\",\"auth_key\":\"$(uci -q get mt5700d.config.ubus_auth_key)\"}"`，
-     正常返回 JSON 中的 `data` 含 `^CHIPTEMP:` 与 12 个 0.1 ℃ 读数；
-  3. 检查本插件缓存文件是否生成：`cat /var/run/h5000m-fancontrol/modem-temperature`
-     应包含 `temperature=`、`updated=`、`source=ubus-mt5700d`（守护进程每 15 秒
-     在后台线程节流刷新一次）；
-  4. 如需临时关闭模组桥接，设置环境变量 `H5000M_FAN_MT5700_UBUS_OBJECT=0` 并重启
-     `h5000m-fancontrol` 服务；检查守护进程 stderr/syslog 中是否有 `ubus` 调用超时或鉴权失败记录。
+- 5G 模组（3.4.0 起）：只读风扇插件自己的快照文件
+  `/var/run/h5000m-fancontrol/modem-temperature`（由守护进程每 90 秒从 mt5700d 共享环形缓存
+  同步写入），样本时间戳超过 `H5000M_FAN_MT5700M_TEMP_MAX_AGE`（默认 210 秒）即判过期；
+  不再回退扫描 `/tmp` 下的旧厂商缓存，也不调用 ubus/AT。无数据时温度条与监控表显示
+  「无数据」（`status: "missing"`、`value_c: null`）。**过期与缺失都不会被当成 0 °C**。
+- 模组温度显示「无数据」时，按顺序检查（无需任何 ubus 调用）：
+  1. 确认 `luci-app-mt5700` 已升级到 **2.3.0+** 且 `mt5700d` 在线：`pgrep -a mt5700d`；
+  2. 直接查看 mt5700d 导出的共享内存环形缓存：`cat /var/run/mt5700d/chiptemp-ring`
+     —— 前 4 行应为 `version=1`、`interval=90`、`count=...`、`updated=...`，其后为
+     `<epoch秒> <温度>` 样本行；若文件不存在或 `updated=0`，说明 `mt5700d` 尚未采到
+     `AT^CHIPTEMP?` 有效温度（模组未就绪或 AT 队列繁忙），mt5700d 日志可见相关告警；
+  3. 对比样本时间戳与当前时间 `date +%s`：差值超过 210 秒视为陈旧，风扇端会清除快照；
+  4. 检查风扇快照文件：`cat /var/run/h5000m-fancontrol/modem-temperature`，正常应为
+     `temperature=`、`updated=`、`source=mt5700d-ring` 三行（写入不超过 90 秒周期延迟）。
 - 全部不可用时控制器会输出 `fail_pwm`（默认 255）散热，这是有意为之。
 
 ## 风扇转速和设定值不一致

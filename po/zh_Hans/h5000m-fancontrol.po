@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: luci-app-h5000m-fancontrol 3.3.0\n"
+"Project-Id-Version: luci-app-h5000m-fancontrol 3.4.0\n"
 "POT-Creation-Date: 2026-10-25 12:00+0800\n"
 "PO-Revision-Date: 2026-10-25 12:00+0800\n"
 "Last-Translator: \n\n"
@@ -374,6 +374,9 @@ msgstr "暂无曲线节点"
 
 msgid "No cycle published yet"
 msgstr "尚未发布控制周期"
+
+msgid "No data"
+msgstr "无数据"
 
 msgid "No data available yet."
 msgstr "暂时还没有数据。"

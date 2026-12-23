@@ -7,9 +7,9 @@
 //! A missing or stale reading stays "unknown" and never becomes 0 degrees.
 
 use crate::config::{Settings, TempSource};
-use crate::paths::{list_dirs, list_files, read_trimmed, Paths};
+use crate::paths::{list_dirs, read_trimmed, Paths};
 use crate::platform::{self, BoundedRun};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 pub const TEMP_MIN_C: i32 = -40;
@@ -534,114 +534,13 @@ fn read_module_temperature(paths: &Paths, now: u64) -> SensorReading {
         );
     }
 
-    // Legacy QModem style JSON snippets in /tmp.
-    let mut candidates = list_files(&paths.legacy_cache_dir, "cache_base_info_");
-    candidates.extend(list_files(&paths.legacy_cache_dir, "cache_"));
-    candidates.retain(|path| {
-        path.file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .map(|name| name.starts_with("cache_") && name.contains("info"))
-            .unwrap_or(false)
-    });
-    let mut deduped: Vec<PathBuf> = Vec::new();
-    for path in candidates {
-        if !deduped.contains(&path) {
-            deduped.push(path);
-        }
-    }
-    for path in deduped {
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        let Some(raw) = extract_vendor_json_temperature(&text) else {
-            continue;
-        };
-        let Some(value) =
-            first_signed_integer(&raw).filter(|number| (TEMP_MIN_C..=TEMP_MAX_C).contains(number))
-        else {
-            continue;
-        };
-        return base.with_value(
-            value,
-            "5G modem".to_string(),
-            "legacy-cache".to_string(),
-            path.display().to_string(),
-        );
-    }
     base.with_problem(
         SensorState::Missing,
-        "no modem temperature cache".to_string(),
+        format!(
+            "no fresh mt5700d ring sample (expected {} every 90 s)",
+            paths.mt5700_ring_cache.display()
+        ),
     )
-}
-
-/// Pull the quoted `value` that follows a `"key":"temperature"` member, stopping
-/// at the end of the enclosing object like the original sed expression did.
-pub fn extract_vendor_json_temperature(text: &str) -> Option<String> {
-    for line in text.lines() {
-        if let Some(value) = extract_from_line(line) {
-            return Some(value);
-        }
-    }
-    None
-}
-
-fn extract_from_line(line: &str) -> Option<String> {
-    let mut search = line;
-    loop {
-        let key_at = search.find("\"key\"")?;
-        let after_key = search[key_at + "\"key\"".len()..].trim_start();
-        let Some(after_colon) = after_key.strip_prefix(':') else {
-            search = &search[key_at + 1..];
-            continue;
-        };
-        let after_colon = after_colon.trim_start();
-        let Some(after_name) = after_colon.strip_prefix("\"temperature\"") else {
-            search = &search[key_at + 1..];
-            continue;
-        };
-        // The original pattern used `[^}]*`, so the value member has to live in
-        // the same object.
-        let segment = match after_name.find('}') {
-            Some(end) => &after_name[..end],
-            None => after_name,
-        };
-        let value_at = segment.find("\"value\"")?;
-        let after_value = segment[value_at + "\"value\"".len()..].trim_start();
-        let after_colon = after_value.strip_prefix(':')?.trim_start();
-        let mut chars = after_colon.chars();
-        if chars.next()? != '"' {
-            return None;
-        }
-        let captured: String = chars.take_while(|c| *c != '"').collect();
-        return Some(captured);
-    }
-}
-
-/// Leftmost `-?[0-9]+` match, which is what `grep -Eo | head -1` selected.
-pub fn first_signed_integer(text: &str) -> Option<i32> {
-    let bytes = text.as_bytes();
-    let mut index = 0;
-    while index < bytes.len() {
-        let start = index;
-        let mut cursor = index;
-        if bytes[cursor] == b'-' {
-            cursor += 1;
-        }
-        let digits_start = cursor;
-        while cursor < bytes.len() && bytes[cursor].is_ascii_digit() {
-            cursor += 1;
-        }
-        if cursor > digits_start {
-            let token = &text[start..cursor];
-            if let Ok(value) = token.parse::<i32>() {
-                return Some(value);
-            }
-            index = cursor;
-            continue;
-        }
-        index = start + 1;
-    }
-    None
 }
 
 #[cfg(test)]
@@ -742,31 +641,6 @@ mod tests {
         assert_eq!(round_away_from_zero(43.5), 44);
         assert_eq!(round_away_from_zero(-0.6), -1);
         assert_eq!(round_away_from_zero(-0.4), 0);
-    }
-
-    #[test]
-    fn legacy_json_member_is_extracted() {
-        let line = r#"{"key" : "temperature", "unit":"C", "value" : "43.6" }"#;
-        assert_eq!(
-            extract_vendor_json_temperature(line).as_deref(),
-            Some("43.6")
-        );
-        assert_eq!(first_signed_integer("43.6"), Some(43));
-        assert_eq!(first_signed_integer("-12"), Some(-12));
-        assert_eq!(first_signed_integer("abc-12def"), Some(-12));
-        assert_eq!(first_signed_integer("no digits"), None);
-        assert_eq!(first_signed_integer("-x9"), Some(9));
-    }
-
-    #[test]
-    fn legacy_json_member_must_be_in_the_same_object() {
-        let split = r#"{"key":"temperature"}{"value":"43"}"#;
-        assert_eq!(extract_vendor_json_temperature(split), None);
-        let wrong_key = r#"{"key":"rssi","value":"43"}{"key":"temperature","value":"44"}"#;
-        assert_eq!(
-            extract_vendor_json_temperature(wrong_key).as_deref(),
-            Some("44")
-        );
     }
 
     #[test]

@@ -102,7 +102,18 @@ const entry = menu[key];
 
 assert.ok(entry, "the page must stay under admin/system");
 assert.strictEqual(entry.action.type, "view");
-assert.strictEqual(entry.action.path, "h5000m/fancontrol");
+const makefile = fs.readFileSync("Makefile", "utf8");
+const cargoToml = fs.readFileSync("src/Cargo.toml", "utf8");
+const pkgVersion = makefile.match(/^PKG_VERSION:=(.+)$/m)[1].trim();
+const crateVersion = cargoToml.match(/^version = "([^"]+)"$/m)[1].trim();
+assert.strictEqual(pkgVersion, crateVersion, "Makefile and Cargo.toml versions must match");
+assert.strictEqual(entry.action.path, "h5000m/fancontrol-" + pkgVersion,
+	"menu.d view path must carry the versioned filename for cache busting");
+assert.ok(fs.existsSync("htdocs/luci-static/resources/view/" + entry.action.path + ".js"),
+	"versioned view file referenced by menu.d must exist");
+const viewSrc = fs.readFileSync("htdocs/luci-static/resources/view/" + entry.action.path + ".js", "utf8");
+assert.ok(viewSrc.replace(/\u0027/g, String.fromCharCode(34)).includes("var FAN_UI_VERSION = \"" + pkgVersion + "\""),
+	"FAN_UI_VERSION in the view must match Makefile PKG_VERSION");
 assert.ok(entry.depends.acl.includes("luci-app-h5000m-fancontrol"), "menu must depend on the ACL");
 assert.deepStrictEqual(Object.keys(entry.depends.uci), ["h5000m_fancontrol"]);
 ' || fail 'the LuCI menu entry changed unexpectedly'
