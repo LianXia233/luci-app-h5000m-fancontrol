@@ -204,12 +204,14 @@ pub fn run_bounded(program: &str, args: &[&str], limit: Duration) -> BoundedRun 
     let Some(resolved) = which(program) else {
         return BoundedRun::Failed;
     };
-    let spawned = Command::new(resolved)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
+    let spawned = retry_transient_spawn(|| {
+        Command::new(&resolved)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+    });
     let mut child: Child = match spawned {
         Ok(child) => child,
         Err(_) => return BoundedRun::Failed,
@@ -242,6 +244,33 @@ pub fn run_bounded(program: &str, args: &[&str], limit: Duration) -> BoundedRun 
     }
 }
 
+/// Spawn a helper, briefly retrying transient OS errors that happen when other
+/// threads just finished writing an executable script (ETXTBSY before the last
+/// close fully settles, or momentary process-table pressure EAGAIN) or a signal
+/// interrupted the spawn. Non-transient errors fail immediately.
+fn retry_transient_spawn<T>(
+    mut spawn_once: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    let mut attempt = 0u32;
+    loop {
+        match spawn_once() {
+            Err(err)
+                if attempt < 6
+                    && matches!(
+                        err.kind(),
+                        std::io::ErrorKind::ExecutableFileBusy
+                            | std::io::ErrorKind::WouldBlock
+                            | std::io::ErrorKind::Interrupted
+                    ) =>
+            {
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(5 * u64::from(attempt)));
+            }
+            other => return other,
+        }
+    }
+}
+
 /// Structured process start marker used by `status` to detect a restarted
 /// daemon without relying on the PID alone.
 pub fn process_id() -> u32 {
@@ -252,6 +281,43 @@ pub fn process_id() -> u32 {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn transient_spawn_errors_are_retried() {
+        let mut calls = 0u32;
+        let out = retry_transient_spawn(|| {
+            calls += 1;
+            if calls < 3 {
+                Err(std::io::Error::from(std::io::ErrorKind::ExecutableFileBusy))
+            } else {
+                Ok(42)
+            }
+        });
+        assert_eq!(out.unwrap(), 42);
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn permanent_spawn_errors_are_not_retried() {
+        let mut calls = 0u32;
+        let out: std::io::Result<u32> = retry_transient_spawn(|| {
+            calls += 1;
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        });
+        assert!(out.is_err());
+        assert_eq!(calls, 1);
+
+        let mut busy_calls = 0u32;
+        let exhausted: std::io::Result<u32> = retry_transient_spawn(|| {
+            busy_calls += 1;
+            Err(std::io::Error::from(std::io::ErrorKind::ExecutableFileBusy))
+        });
+        assert_eq!(
+            exhausted.unwrap_err().kind(),
+            std::io::ErrorKind::ExecutableFileBusy
+        );
+        assert_eq!(busy_calls, 7);
+    }
 
     #[test]
     fn missing_binary_is_reported_as_failure_not_panic() {
