@@ -298,8 +298,9 @@ pub fn run(paths: &Paths, signals: &Signals) -> ControlResult {
             break;
         }
         let now = platform::wall_now();
-        // Refresh the bridged modem temperature first: it is throttled to one
-        // query per window and the cycle below reads whatever is cached.
+        // Refresh the fan plugin's own modem temperature cache on a worker
+        // thread over ubus (never blocks the fan loop); the cycle below reads
+        // whatever is already cached on disk.
         modem_cache.refresh(paths, now);
         let previous = Snapshot::read(paths);
         let settings = Settings::load(paths).unwrap_or_default();

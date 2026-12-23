@@ -48,16 +48,20 @@ pub struct Paths {
     pub lock_dir: PathBuf,
     /// `/proc` equivalent, used only for liveness checks.
     pub proc_root: PathBuf,
-    /// MT5700M manager temperature cache.
+    /// Fan plugin's own cached modem temperature file. Owned by this
+    /// controller and refreshed through mt5700d over ubus.
     pub module_cache: PathBuf,
     /// Maximum accepted age of the module cache, in seconds.
     pub module_cache_max_age: u64,
     /// Directory scanned for the legacy QModem style cache files.
     pub legacy_cache_dir: PathBuf,
-    /// TCP port of the local at-webserver (mt5700) RPC bridge the module
-    /// temperature is bridged from. 0 disables the bridge, which the
-    /// sandboxed tests rely on.
-    pub mt5700_rpc_port: u16,
+    /// ubus object of the latest luci-app-mt5700 backend (`mt5700d`).
+    /// `None` disables the bridge, which the sandboxed tests rely on.
+    pub mt5700_ubus_object: Option<String>,
+    /// Path or name of the `ubus` executable.
+    pub ubus_bin: PathBuf,
+    /// UCI configuration file of luci-app-mt5700, read for `ubus_auth_key`.
+    pub mt5700_uci_config: PathBuf,
     /// Log socket used for syslog (`/dev/log`).
     pub syslog_socket: PathBuf,
 }
@@ -76,11 +80,27 @@ fn uint_from_env(key: &str, default: u64) -> u64 {
         .unwrap_or(default)
 }
 
-fn port_from_env(key: &str, default: u16) -> u16 {
-    std::env::var(key)
+fn ubus_object_from_env() -> Option<String> {
+    if let Ok(value) = std::env::var("H5000M_FAN_MT5700_UBUS_OBJECT") {
+        let trimmed = value.trim();
+        if trimmed.is_empty()
+            || trimmed == "0"
+            || trimmed.eq_ignore_ascii_case("off")
+            || trimmed.eq_ignore_ascii_case("none")
+        {
+            return None;
+        }
+        return Some(trimmed.to_string());
+    }
+    // Backwards compatibility: scripts that pinned the retired TCP bridge to 0
+    // explicitly asked for no modem bridge.
+    if std::env::var("H5000M_FAN_MT5700M_RPC_PORT")
         .ok()
-        .and_then(|value| value.trim().parse::<u16>().ok())
-        .unwrap_or(default)
+        .is_some_and(|value| value.trim() == "0")
+    {
+        return None;
+    }
+    Some("mt5700d".to_string())
 }
 
 impl Default for Paths {
@@ -93,10 +113,12 @@ impl Default for Paths {
             run_dir: PathBuf::from("/var/run"),
             lock_dir: PathBuf::from("/var/lock/h5000m-fancontrol.lock"),
             proc_root: PathBuf::from("/proc"),
-            module_cache: PathBuf::from("/var/run/mt5700m/temperature"),
+            module_cache: PathBuf::from("/var/run/h5000m-fancontrol/modem-temperature"),
             module_cache_max_age: 60,
             legacy_cache_dir: PathBuf::from("/tmp"),
-            mt5700_rpc_port: port_from_env("H5000M_FAN_MT5700M_RPC_PORT", 8765),
+            mt5700_ubus_object: Some("mt5700d".to_string()),
+            ubus_bin: PathBuf::from("ubus"),
+            mt5700_uci_config: PathBuf::from("/etc/config/mt5700d"),
             syslog_socket: PathBuf::from("/dev/log"),
         }
     }
@@ -114,11 +136,13 @@ impl Paths {
             proc_root: from_env("H5000M_FAN_PROC_ROOT", "/proc"),
             module_cache: from_env(
                 "H5000M_FAN_MT5700M_TEMP_CACHE",
-                "/var/run/mt5700m/temperature",
+                "/var/run/h5000m-fancontrol/modem-temperature",
             ),
             module_cache_max_age: uint_from_env("H5000M_FAN_MT5700M_TEMP_MAX_AGE", 60),
             legacy_cache_dir: from_env("H5000M_FAN_LEGACY_CACHE_DIR", "/tmp"),
-            mt5700_rpc_port: port_from_env("H5000M_FAN_MT5700M_RPC_PORT", 8765),
+            mt5700_ubus_object: ubus_object_from_env(),
+            ubus_bin: from_env("H5000M_FAN_UBUS_BIN", "ubus"),
+            mt5700_uci_config: from_env("H5000M_FAN_MT5700_UCI_CONFIG", "/etc/config/mt5700d"),
             syslog_socket: from_env("H5000M_FAN_SYSLOG_SOCKET", "/dev/log"),
         }
     }
@@ -135,10 +159,12 @@ impl Paths {
             run_dir: root.join("var/run"),
             lock_dir: root.join("var/lock/h5000m-fancontrol.lock"),
             proc_root: root.join("proc"),
-            module_cache: root.join("var/run/mt5700m/temperature"),
+            module_cache: root.join("var/run/h5000m-fancontrol/modem-temperature"),
             module_cache_max_age: 60,
             legacy_cache_dir: root.join("tmp"),
-            mt5700_rpc_port: 0,
+            mt5700_ubus_object: None,
+            ubus_bin: root.join("sbin/ubus"),
+            mt5700_uci_config: root.join("etc/config/mt5700d"),
             syslog_socket: root.join("dev/log"),
         }
     }

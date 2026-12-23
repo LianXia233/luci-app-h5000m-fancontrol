@@ -50,10 +50,10 @@ export H5000M_FAN_UCI_CONFIG="${TMP}/etc/config/h5000m_fancontrol"
 export H5000M_FAN_RUN_DIR="${TMP}/var/run"
 export H5000M_FAN_LOCK_DIR="${TMP}/var/lock/h5000m-fancontrol.lock"
 export H5000M_FAN_PROC_ROOT="${TMP}/proc"
-export H5000M_FAN_MT5700M_TEMP_CACHE="${TMP}/var/run/mt5700m/temperature"
-# The contract tests run without the mt5700 manager: keep the bridge off so the
-# controller never dials a real loopback service while testing.
-export H5000M_FAN_MT5700M_RPC_PORT=0
+export H5000M_FAN_MT5700M_TEMP_CACHE="${TMP}/var/run/h5000m-fancontrol/modem-temperature"
+# The contract tests run without the mt5700 manager: keep the ubus bridge off so
+# the controller never calls a real ubus service while testing.
+export H5000M_FAN_MT5700_UBUS_OBJECT=0
 
 VIEW='htdocs/luci-static/resources/view/h5000m/fancontrol.js'
 [ -f "${VIEW}" ] || fail 'the LuCI view is missing'
@@ -226,7 +226,7 @@ grep -q 'queued' "${TMP}/busy.out" || fail 'apply did not report that it queued 
 [ "$(tr -d '[:space:]' < "${TMP}/sys/class/hwmon/hwmon1/pwm1")" = "147" ] \
 	|| fail 'the queued apply wrote the register anyway'
 
-rm -rf "${TMP}/var/lock/h5000m-fancontrol.lock" "${TMP}/proc"
+rm -rf "${TMP:?}/var/lock/h5000m-fancontrol.lock" "${TMP:?}/proc"
 
 say 'checking that an absent fan node is reported, not hidden'
 
