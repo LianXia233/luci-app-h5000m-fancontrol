@@ -2254,17 +2254,15 @@ styleNode: function() {
 			'.h5fan-head-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-top:7px;padding-bottom:1px}.h5fan-head-chips::-webkit-scrollbar{display:none}.h5fan-chip{font-size:11px;padding:2px 8px;flex:none}',
 			'.h5fan-head-side{margin-left:0;width:100%;justify-content:space-between;flex-wrap:nowrap;gap:8px}.h5fan-health-pill{padding:5px 10px;font-size:12px;min-height:32px}.h5fan-head-btn{min-height:32px;padding:4px 11px;font-size:12px}',
 			'.h5fan-tabs{top:50px;margin-bottom:11px;padding:4px;border-radius:12px;gap:3px}.h5fan-tab{padding:7px 11px;min-height:38px;font-size:12px;gap:5px}',
-			'.h5fan-field{grid-template-columns:minmax(0,1fr);gap:6px}.h5fan-form{gap:14px}.h5fan-field-label{font-size:13px}.h5fan-field-label small{font-size:11.5px}.h5fan-field.is-preset-curve{padding:10px 11px;gap:7px}.h5fan-effective-curve{align-items:flex-start}.h5fan-effective-curve .h5fan-mini-pills{justify-content:flex-start}',
-			'.h5fan-field input[type="text"],.h5fan-field input[type="number"],.h5fan-field select{min-height:40px;font-size:16px;padding:6px 11px}.h5fan-select-trigger{min-height:40px;font-size:15px}.h5fan-select-option{min-height:42px;font-size:15px}.h5fan-switch{min-height:40px}',
+			'.h5fan-effective-curve{align-items:flex-start}.h5fan-effective-curve .h5fan-mini-pills{justify-content:flex-start}.h5fan-effective-curve .h5fan-mini-curve{height:32px}',
+			'.h5fan-select-option{min-height:38px;font-size:14px}',
 			'.h5fan-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.h5fan-kv{padding:8px 9px}.h5fan-kv-value{font-size:14.5px}.h5fan-kv-value.is-sm{font-size:12.5px}.h5fan-kv-label{font-size:10.5px}.h5fan-kv-hint{font-size:10px}.h5fan-kv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.h5fan-row-key{max-width:42%}.h5fan-row{font-size:12px;padding:7px 0}',
 			'.h5fan-tempgrid{grid-template-columns:minmax(0,1fr);gap:8px}.h5fan-tempitem{padding:8px 10px 4px}.h5fan-gauge-grid{gap:8px}.h5fan-gaugebox{padding:7px 4px}',
 			'.h5fan-curve-wrap{padding:2px;border-radius:10px}.h5fan-preset-seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.h5fan-preset-item{padding:7px 4px;min-height:38px;font-size:12px}',
-			'.h5fan-node-cols{display:none}.h5fan-nodes{gap:8px;margin:8px 0}',
-			'.h5fan-node-card{grid-template-columns:26px minmax(0,1fr) 32px;grid-template-areas:"badge temp del" "badge output del";row-gap:5px;padding:8px 10px;scroll-margin-top:126px}',
-			'.h5fan-node-card>.h5fan-node-badge{height:24px;width:24px}.h5fan-node-card .h5fan-icon-btn{width:32px;height:32px;opacity:.8}',
-			'.h5fan-node-group .h5fan-ctrl-label{display:inline;min-width:26px;font-size:12px}.h5fan-node-card .h5fan-node-group .h5fan-node-num{width:54px;height:32px;min-height:32px;font-size:15px}.h5fan-node-card .h5fan-node-group .h5fan-node-range{height:28px}',
+			'.h5fan-node-cols{display:none}.h5fan-nodes{gap:5px;margin:5px 0 3px}',
+			'.h5fan-node-group .h5fan-ctrl-label{display:inline;min-width:24px;font-size:11.5px}',
 			'.h5fan-node-subbar{flex-wrap:wrap;gap:8px;margin-top:6px}.h5fan-chip-btn{min-height:34px;padding:5px 12px;font-size:12px}',
-			'.h5fan-btn-row .btn,.h5fan-actions .btn{min-height:40px;font-size:13px;padding:7px 13px;flex:1 1 auto}.h5fan-curve-actions .btn{flex:1 1 calc(50% - 6px)}',
+			'.h5fan-btn-row .btn,.h5fan-actions .btn{min-height:34px;font-size:12px;padding:5px 10px;flex:1 1 auto}',
 			'.h5fan-raw-details summary{min-height:28px;font-size:12px;padding:2px 0}.h5fan-raw-row{flex-wrap:wrap}.h5fan-raw-row .h5fan-raw-input{flex:1 1 100%;font-size:12px;min-height:38px}.h5fan-copy-btn{min-height:36px;flex:1 1 100%}',
 			'.h5fan-tablewrap{border:0;background:transparent;overflow-x:visible;border-radius:0}',
 			'.h5fan-table thead{display:none}.h5fan-table,.h5fan-table tbody,.h5fan-table tr{display:block;width:100%}',
@@ -2274,7 +2272,41 @@ styleNode: function() {
 			'.h5fan-events-wrap{max-height:480px;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:12px}.h5fan-events-wrap .h5fan-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"time level" "code code" "msg msg";gap:4px 8px;padding:9px 12px;margin-bottom:8px}.h5fan-events-wrap .h5fan-table td{display:block;padding:0;border:0;text-align:left}.h5fan-events-wrap .h5fan-table td::before{content:none}.h5fan-events-wrap .h5fan-table td:nth-child(1){grid-area:time;font-weight:600;font-variant-numeric:tabular-nums}.h5fan-events-wrap .h5fan-table td:nth-child(2){grid-area:level;text-align:right}.h5fan-events-wrap .h5fan-table td:nth-child(3){grid-area:code;font-size:11px;color:var(--text-color-medium)}.h5fan-events-wrap .h5fan-table td:nth-child(4){grid-area:msg;font-size:12px;color:var(--text-color-medium)}',
 			'#view>.h5fan~.cbi-page-actions{margin:0 0 calc(20px + env(safe-area-inset-bottom,0px))!important;padding:10px!important;border-radius:12px!important;flex-direction:row!important;justify-content:flex-start;gap:7px}#view>.h5fan~.cbi-page-actions>.btn,#view>.h5fan~.cbi-page-actions>.cbi-button{flex:1 1 0;min-width:0}',
 			'#view>.h5fan~.cbi-page-actions button,#view>.h5fan~.cbi-page-actions .btn{min-height:38px;font-size:12px;padding:5px 8px}',
-			'}',
+			'.h5fan-curve-plot-panel>.h5fan-panel-sub{display:none}.h5fan-curve-plot-panel .h5fan-curve-wrap>svg{max-height:230px}',
+			'.h5fan-pane{gap:10px;margin-bottom:10px}.h5fan-panel{gap:8px}.h5fan-panel-sub{margin:0;line-height:1.4}',
+			'.h5fan-form{gap:8px}.h5fan-field{grid-template-columns:minmax(0,33%) minmax(0,67%);align-items:center;gap:8px}.h5fan-field-label small{display:none}.h5fan-field-label{font-size:12.5px;line-height:1.35}',
+			'.h5fan-field-body input[type="number"],.h5fan-field-body input[type="text"]{min-height:34px;padding:4px 9px;font-size:14px}.h5fan-field-body .h5fan-select-trigger{min-height:34px;font-size:13px}.h5fan-field-body .h5fan-switch{min-height:34px}',
+			'.h5fan-rows.is-compact .h5fan-row,.h5fan-row{padding:4.5px 0;font-size:11.5px;gap:8px}',
+			'.h5fan-pane[data-h5tab="curve"] .h5fan-panel-sub{line-height:1.38;font-size:11px}',
+			'.h5fan-curve-editor-panel>.h5fan-panel-sub{display:none}',
+			'.h5fan-preset-seg{gap:5px;margin-bottom:2px}.h5fan-preset-item{min-height:32px;padding:4px 4px;font-size:12px}',
+			'.h5fan-node-subbar{margin-top:4px;flex-wrap:nowrap}.h5fan-chip-btn{min-height:30px;padding:3px 10px;font-size:11.5px}',
+			'.h5fan-node-card{padding:4px 8px;grid-template-columns:24px minmax(0,1fr) 28px;grid-template-areas:"badge temp del" "badge output del";column-gap:7px;row-gap:3px}',
+			'.h5fan-node-card:not(.is-active){grid-template-areas:"badge summary del";padding-top:3px;padding-bottom:3px}',
+			'.h5fan-node-card:not(.is-active)>.h5fan-node-group{display:none}',
+			'.h5fan-node-card::after{display:none;content:attr(data-summary);grid-area:summary;font-size:12.5px;font-weight:600;color:var(--text-color-high);font-variant-numeric:tabular-nums;cursor:pointer}',
+			'.h5fan-node-card:not(.is-active)::after{display:block}',
+			'.h5fan-node-card>.h5fan-node-badge{width:22px;min-width:22px;height:20px;font-size:10.5px}',
+			'.h5fan-node-card .h5fan-icon-btn{width:28px;height:28px}',
+			'.h5fan-node-card .h5fan-node-group .h5fan-node-num{width:48px;height:28px;min-height:28px;font-size:13.5px}.h5fan-node-card .h5fan-node-group .h5fan-node-range{height:24px}',
+			'.h5fan-curve-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}.h5fan-curve-actions .btn{min-height:34px;padding:4px 5px;font-size:11.5px;gap:3px;min-width:0}.h5fan-curve-actions .btn .h5fan-icon{display:none}',
+			'.h5fan-curve-editor-panel .h5fan-raw-details{margin-top:6px;padding:5px 9px}',
+			'.h5fan-curve-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:0}.h5fan-curve-stats .h5fan-kv{padding:6px 6px;gap:2px;border-radius:9px}.h5fan-curve-stats .h5fan-kv-value{font-size:12.5px}.h5fan-curve-stats .h5fan-kv-label{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.h5fan-curve-stats .h5fan-kv-hint{display:none}',
+			'.h5fan-curve-plot-panel .h5fan-curve-wrap{padding:2px}.h5fan-curve-plot-panel .h5fan-curve-wrap>svg{max-height:250px}',
+			'.h5fan-pane[data-h5tab="overview"] .h5fan-fan-stage svg{max-height:200px}.h5fan-pane[data-h5tab="overview"] .h5fan-gaugebox{padding:6px 3px}.h5fan-pane[data-h5tab="overview"] .h5fan-gaugebox svg{max-height:108px}',
+			'.h5fan-tempitem{padding:5px 9px 3px}.h5fan-tempgrid{gap:6px}',
+			'.h5fan-preset-panel>.h5fan-panel-sub{display:none}.h5fan-preset-grid{gap:8px}',
+			'.h5fan-field.is-preset-curve{padding:8px 10px;gap:5px}.h5fan-field.is-preset-curve .h5fan-field-label small{display:none}.h5fan-field.is-preset-curve .h5fan-mini-curve{height:32px}.h5fan-field.is-preset-curve .h5fan-mini-pill{padding:1px 5px;font-size:10px}.h5fan-field.is-preset-curve .h5fan-preset-edit{padding:3px 7px;margin-top:2px}.h5fan-field.is-preset-curve .h5fan-preset-edit summary{min-height:22px;font-size:11px}',
+			'.h5fan-pane{gap:10px;margin-bottom:10px}.h5fan-panel{padding:11px 12px 12px;gap:8px}',
+			'.h5fan-row,.h5fan-pane .h5fan-row{padding:3.5px 0;font-size:11.5px;line-height:1.35}',
+			'.h5fan-effective-curve{padding:6px 8px;gap:5px}.h5fan-effective-curve .h5fan-mini-curve{height:26px}.h5fan-effective-curve .h5fan-mini-pill{padding:1px 4px;font-size:9.5px}.h5fan-effective-curve .h5fan-mini-pills{gap:3px}',
+			'.h5fan-actions{margin-top:2px}.h5fan-panel .h5fan-actions .btn{min-height:32px;font-size:11.5px;padding:4px 9px}',
+			'.h5fan-field.is-preset-curve .h5fan-mini-curve{height:24px}.h5fan-field.is-preset-curve .h5fan-mini-pill{padding:1px 4px;font-size:9.5px}.h5fan-field.is-preset-curve .h5fan-mini-pills{gap:3px}',
+			'.h5fan-tempitem{padding:4px 8px 2px}.h5fan-tempitem svg{max-height:74px}.h5fan-tempgrid{gap:5px}.h5fan-pane[data-h5tab="overview"]>.h5fan-panel:last-child>.h5fan-panel-sub{display:none}',
+			'.h5fan-curve-editor-panel{padding:10px 11px 11px;gap:7px}',
+			'#view>.h5fan~.cbi-page-actions .cbi-dropdown .more{display:none!important}#view>.h5fan~.cbi-page-actions>.cbi-button-apply{flex:1.6 1 0;white-space:nowrap}',
+			'.h5fan-tempitem svg{max-height:70px}.h5fan-band-legend{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;font-size:10px;gap:8px}',
+			'},',
 			'@media(max-width:370px){.h5fan-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.h5fan-node-card{column-gap:6px;padding:7px 8px}}',
 			'@media(max-width:560px){.h5fan-hide-sm{display:none!important}}',
 			'@media (prefers-reduced-motion:reduce){.h5fan .h5fan-mini-rotor,.h5fan .h5fan-dot-halo{animation:none!important}.h5fan .h5fan-bar-fill,.h5fan .h5fan-gauge-value{transition:none!important}}'
@@ -3787,6 +3819,12 @@ render: function() {
 				delButton
 			]);
 
+			card.addEventListener('click', function(ev) {
+				var tagName = ev && ev.target && ev.target.tagName ? String(ev.target.tagName).toUpperCase() : '';
+				if (tagName === 'INPUT' || tagName === 'BUTTON' || tagName === 'LABEL')
+					return;
+				self.highlightNode(index);
+			});
 			this.nodeList.appendChild(card);
 			this.nodeControls.push({
 				card: card, summary: null, delButton: delButton,
@@ -3797,6 +3835,7 @@ render: function() {
 		}, this);
 
 		this.syncNodeControls(true);
+		this.highlightNode(this.activeNodeIndex === undefined ? 0 : this.activeNodeIndex);
 
 		if (!skipCommit)
 			this.commitNodes();
@@ -3857,6 +3896,8 @@ render: function() {
 
 			if (ctl.summary)
 				ctl.summary.textContent = String(point.temp === null ? '' : point.temp) + ' °C · ' + String(point.percent === null ? '' : point.percent) + '%';
+			if (ctl.card.setAttribute)
+				ctl.card.setAttribute('data-summary', String(point.temp === null || point.temp === undefined ? '' : point.temp) + ' °C → ' + String(point.percent === null || point.percent === undefined ? '' : point.percent) + '%');
 			var tNum = num(point.temp), pNum = num(point.percent);
 			setDisabled(ctl.tMinus, tNum !== null && tNum <= lo);
 			setDisabled(ctl.tPlus, tNum !== null && tNum >= hi);
@@ -3870,6 +3911,11 @@ render: function() {
 	},
 
 	highlightNode: function(index) {
+		var n = (this.nodeControls || []).length;
+		if (n) {
+			index = Math.max(0, Math.min(n - 1, index || 0));
+			this.activeNodeIndex = index;
+		}
 		(this.nodeControls || []).forEach(function(ctl, i) {
 			var cls = i === index ? 'h5fan-node-card is-active' : 'h5fan-node-card';
 			ctl.card.setAttribute('class', cls);
