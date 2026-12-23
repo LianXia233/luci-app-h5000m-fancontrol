@@ -609,6 +609,89 @@ async function main() {
 	check('the page polls on its own cadence', pollHandlers.length === 1 && pollHandlers[0].interval === 5,
 		JSON.stringify(pollHandlers.map((entry) => entry.interval)));
 
+	/* Full dynamic SVG iconography and stateful controls. */
+	const hasClass = (node, cls) => String(node.attributes.class || node.className || '').indexOf(cls) > -1;
+	check('every tab carries a namespaced SVG icon',
+		tabs.every((tab) => collect(tab).some((node) => node.tagName === 'SVG' && hasClass(node, 'h5fan-icon'))));
+
+	const switchWraps = collect(root).filter((node) => node.tagName === 'LABEL' && hasClass(node, 'h5fan-switch'));
+	check('switches render an SVG track and a live state label',
+		switchWraps.length === 1 && collect(switchWraps[0]).some((node) => node.tagName === 'SVG' && hasClass(node, 'h5fan-switch-svg')));
+
+	const switchBox = collect(switchWraps[0]).find((node) => node.tagName === 'INPUT');
+	const switchText = collect(switchWraps[0]).find((node) => hasClass(node, 'h5fan-switch-label'));
+	switchBox.checked = false;
+	switchBox.listeners.change[0]({ target: switchBox });
+	check('unchecking the SVG switch updates its label to Disabled',
+		switchText.textContent === 'Disabled' && view.values.enabled === '0', switchText.textContent);
+	switchBox.checked = true;
+	switchBox.listeners.change[0]({ target: switchBox });
+	check('rechecking the SVG switch restores the Enabled label',
+		switchText.textContent === 'Enabled' && view.values.enabled === '1', switchText.textContent);
+
+	/* Polling paint must not rebuild preset radios underneath a user's finger. */
+	const presetLabelsBefore = collect(root).filter((node) => node.tagName === 'LABEL' && hasClass(node, 'h5fan-preset-item'));
+	const firstPresetInputBefore = collect(presetLabelsBefore[0]).find((node) => node.tagName === 'INPUT');
+	view.paint.call(view);
+	const presetLabelsAfter = collect(root).filter((node) => node.tagName === 'LABEL' && hasClass(node, 'h5fan-preset-item'));
+	const firstPresetInputAfter = collect(presetLabelsAfter[0]).find((node) => node.tagName === 'INPUT');
+	check('poll paint reuses preset radio DOM nodes instead of recreating them',
+		presetLabelsBefore.length === 4 && presetLabelsAfter.length === 4
+			&& firstPresetInputBefore === firstPresetInputAfter);
+
+	/* Curve editor: smart insertion, two-point floor, and SVG delete buttons. */
+	view.values.manual_pwm = '160';
+	view.values.interval = '5';
+	view.values.curve = 'custom';
+	view.editingCurveKey = 'curve_custom';
+	const cleanCurve = '20:0,40:50,55:60,70:75,85:90,95:100';
+	view.values.curve_custom = cleanCurve;
+	view.editorFromSpec(cleanCurve, true);
+	const countBeforeAdd = view.editorPoints.length;
+	view.addCurvePoint();
+	view.addCurvePoint();
+	check('adding curve points twice keeps strictly increasing, valid temperatures',
+		view.editorPoints.length === countBeforeAdd + 2 && view.validateOption('curve_custom', false) === null,
+		JSON.stringify(view.editorPoints));
+
+	while (view.editorPoints.length > 2)
+		view.removeLastPoint();
+	view.removeLastPoint();
+	check('the curve editor refuses to drop below two points', view.editorPoints.length === 2
+		&& view.validateOption('curve_custom', false) === null);
+
+	const nodeDeleteButtons = collect(root).filter((node) => node.tagName === 'BUTTON' && hasClass(node, 'h5fan-icon-btn'));
+	check('curve node delete buttons are SVG icon buttons and disabled at two points',
+		nodeDeleteButtons.length === 2 && nodeDeleteButtons.every((btn) => btn.disabled
+			&& collect(btn).some((child) => child.tagName === 'SVG' && hasClass(child, 'h5fan-icon'))));
+
+	/* Interactive SVG crosshair on pointer hover and clean pointer leave. */
+	chartSvg[0].getBoundingClientRect = () => ({ left: 0, width: 920 });
+	const hitAreas = collect(chartSvg[0]).filter((node) => hasClass(node, 'h5fan-hitarea'));
+	const hoverGroups = collect(chartSvg[0]).filter((node) => hasClass(node, 'h5fan-hover-g'));
+	check('curve chart exposes a hover hit area and crosshair group', hitAreas.length === 1 && hoverGroups.length === 1);
+	hitAreas[0].listeners.pointermove[0]({ clientX: 450 });
+	const hoverTexts = collect(hoverGroups[0]).filter((node) => node.tagName === 'TEXT').map((node) => node.textContent);
+	check('pointer hover shows a crosshair tooltip with temperature and output',
+		hoverGroups[0].attributes.display === 'inline' && hoverTexts.some((text) => /\d+ °C · \d+%/.test(text)),
+		JSON.stringify(hoverTexts));
+	hitAreas[0].listeners.pointerleave[0]();
+	check('pointer leave hides the hover crosshair', hoverGroups[0].attributes.display === 'none');
+
+	/* Fresh module temperature reported as backend status "ok" draws a live bar. */
+	const savedSensors = view.status.sensors;
+	view.status.sensors = savedSensors.map((item) => item.id === 'module'
+		? Object.assign({}, item, { status: 'ok', valid: true, value_c: 46, age_s: 3, error: null }) : item);
+	view.paint.call(view);
+	const moduleFillLive = collect(barSvg[4]).find((node) => node.tagName === 'RECT' && hasClass(node, 'h5fan-bar-fill'));
+	const moduleHatchLive = collect(barSvg[4]).find((node) => node.tagName === 'RECT' && hasClass(node, 'h5fan-bar-hatched'));
+	check('fresh module cache reading with status ok renders an unhatched value bar',
+		parseFloat(moduleFillLive.attributes.width) > 0 && moduleHatchLive.attributes.display === 'none',
+		JSON.stringify(moduleFillLive.attributes));
+	view.status.sensors = savedSensors;
+	view.paint.call(view);
+
+
 	console.log(`\n${checks - failures}/${checks} frontend checks passed`);
 
 	if (failures) {

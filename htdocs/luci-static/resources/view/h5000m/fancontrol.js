@@ -41,28 +41,22 @@ var BANDS = {
 };
 
 var SENSOR_SLOTS = [
-	{ id: 'cpu', title: 'CPU', band: BANDS.cpu },
-	{ id: 'phy', title: 'Ethernet PHY', band: BANDS.phy },
-	{ id: 'wifi1', title: 'Wi-Fi radio 1', band: BANDS.radio },
-	{ id: 'wifi2', title: 'Wi-Fi radio 2', band: BANDS.radio },
-	{ id: 'module', title: '5G modem', band: BANDS.modem }
+	{ id: 'cpu', title: 'CPU', icon: 'cpu', band: BANDS.cpu },
+	{ id: 'phy', title: 'Ethernet PHY', icon: 'ethernet', band: BANDS.phy },
+	{ id: 'wifi1', title: 'Wi-Fi radio 1', icon: 'wifi', band: BANDS.radio },
+	{ id: 'wifi2', title: 'Wi-Fi radio 2', icon: 'wifi', band: BANDS.radio },
+	{ id: 'module', title: '5G modem', icon: 'modem', band: BANDS.modem }
 ];
 
 var TABS = [
-	{ id: 'overview', label: 'Overview' },
-	{ id: 'control', label: 'Fan control' },
-	{ id: 'curve', label: 'Fan curve' },
-	{ id: 'monitor', label: 'Temperature' },
-	{ id: 'system', label: 'Settings' },
-	{ id: 'diagnostics', label: 'Diagnostics' }
+	{ id: 'overview', label: 'Overview', icon: 'dashboard' },
+	{ id: 'control', label: 'Fan control', icon: 'sliders' },
+	{ id: 'curve', label: 'Fan curve', icon: 'curve' },
+	{ id: 'monitor', label: 'Temperature', icon: 'thermo' },
+	{ id: 'system', label: 'Settings', icon: 'settings' },
+	{ id: 'diagnostics', label: 'Diagnostics', icon: 'shield' }
 ];
 
-/*
- * Every editable option in one place: widget kind, bounds, shipped default and
- * the tab that owns it. `policy: true` marks the options whose value changes
- * need a control cycle, which keeps Save from poking the controller when only
- * cosmetic values moved.
- */
 var OPTIONS = {
 	enabled: {
 		kind: 'switch', tab: 'control', policy: true, def: '1',
@@ -154,6 +148,13 @@ var CURVE_OPTION = {
 };
 
 /* ---------------------------------------------------------------- helpers */
+
+var SVG_UID = 0;
+
+function nextUid() {
+	SVG_UID += 1;
+	return SVG_UID;
+}
 
 function num(value) {
 	var parsed = parseInt(value, 10);
@@ -301,6 +302,178 @@ function svgEl(name, attrs, children) {
 	return node;
 }
 
+/* Estimate rendered text width without layout queries: CJK full width, Latin ~0.58em. */
+function textWidth(text, fontSize) {
+	var s = String(text === null || text === undefined ? '' : text), width = 0, size = fontSize || 12, i;
+
+	for (i = 0; i < s.length; i++) {
+		var code = s.charCodeAt(i);
+		width += code >= 0x2e80 ? size : (s[i] === ' ' ? size * 0.34 : (code >= 48 && code <= 57 ? size * 0.6 : size * 0.57));
+	}
+
+	return Math.ceil(width);
+}
+
+function fitText(text, maxWidth, fontSize) {
+	var s = String(text === null || text === undefined ? '' : text), width = 0, size = fontSize || 12, out = '', i;
+
+	if (textWidth(s, size) <= maxWidth)
+		return s;
+
+	for (i = 0; i < s.length; i++) {
+		var code = s.charCodeAt(i), w = code >= 0x2e80 ? size : size * 0.58;
+
+		if (width + w + size > maxWidth)
+			break;
+
+		width += w;
+		out += s[i];
+	}
+
+	return out + '…';
+}
+
+function polarPoint(cx, cy, r, angleDeg) {
+	var rad = angleDeg * Math.PI / 180;
+	return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function arcPath(cx, cy, r, startDeg, endDeg) {
+	var from = polarPoint(cx, cy, r, startDeg), to = polarPoint(cx, cy, r, endDeg);
+	return 'M %s %s A %s %s 0 %d 1 %s %s'.format(
+		from.x.toFixed(2), from.y.toFixed(2), r, r,
+		(endDeg - startDeg) > 180 ? 1 : 0, to.x.toFixed(2), to.y.toFixed(2));
+}
+
+/* ------------------------------------------------------------ SVG icons */
+
+var ICON_SHAPES = {
+	dashboard: [
+		['rect', { x: '3', y: '3', width: '7.5', height: '9', rx: '1.8' }],
+		['rect', { x: '13.5', y: '3', width: '7.5', height: '5.5', rx: '1.8' }],
+		['rect', { x: '13.5', y: '12', width: '7.5', height: '9', rx: '1.8' }],
+		['rect', { x: '3', y: '15.5', width: '7.5', height: '5.5', rx: '1.8' }]
+	],
+	fan: [
+		['circle', { cx: '12', cy: '12', r: '2.4' }],
+		['path', { d: 'M12 9.6C9.5 5 11 2.5 14 3c2.5.4 3.5 3.5-2 6.6z' }],
+		['path', { d: 'M14.4 12c4.6-2.5 7.1-1 6.6 2-.4 2.5-3.5 3.5-6.6-2z' }],
+		['path', { d: 'M12 14.4c2.5 4.6 1 7.1-2 6.6-2.5-.4-3.5-3.5 2-6.6z' }],
+		['path', { d: 'M9.6 12c-4.6 2.5-7.1 1-6.6-2 .4-2.5 3.5-3.5 6.6 2z' }]
+	],
+	sliders: [
+		['line', { x1: '4', y1: '6', x2: '20', y2: '6' }],
+		['circle', { cx: '9', cy: '6', r: '2.4' }],
+		['line', { x1: '4', y1: '12', x2: '20', y2: '12' }],
+		['circle', { cx: '15', cy: '12', r: '2.4' }],
+		['line', { x1: '4', y1: '18', x2: '20', y2: '18' }],
+		['circle', { cx: '8', cy: '18', r: '2.4' }]
+	],
+	curve: [
+		['path', { d: 'M4 4v16h16' }],
+		['path', { d: 'M6 17c3 0 4-9 7-9s3 4 7-3' }],
+		['circle', { cx: '13', cy: '8', r: '1.6' }]
+	],
+	thermo: [
+		['path', { d: 'M14 14.5V5a2.5 2.5 0 0 0-5 0v9.5a4.5 4.5 0 1 0 5 0z' }],
+		['line', { x1: '11.5', y1: '9', x2: '11.5', y2: '17' }]
+	],
+	settings: [
+		['circle', { cx: '12', cy: '12', r: '3.2' }],
+		['path', { d: 'M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14.1 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z' }]
+	],
+	shield: [
+		['path', { d: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' }],
+		['path', { d: 'M8.5 12l2.3 2.3 4.7-4.6' }]
+	],
+	pulse: [
+		['polyline', { points: '3 12 7.5 12 10 5 14 19 16.5 12 21 12' }]
+	],
+	cpu: [
+		['rect', { x: '6', y: '6', width: '12', height: '12', rx: '2' }],
+		['rect', { x: '9.5', y: '9.5', width: '5', height: '5', rx: '1' }],
+		['path', { d: 'M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4' }]
+	],
+	ethernet: [
+		['rect', { x: '3', y: '7', width: '18', height: '13', rx: '2' }],
+		['path', { d: 'M7 20v-5h10v5M7 10v2M10 10v2M14 10v2M17 10v2M2 12h1M21 12h1' }]
+	],
+	wifi: [
+		['path', { d: 'M3 9.5a14 14 0 0 1 18 0' }],
+		['path', { d: 'M6.5 13a9 9 0 0 1 11 0' }],
+		['path', { d: 'M9.8 16.3a4 4 0 0 1 4.4 0' }],
+		['circle', { cx: '12', cy: '19.5', r: '1', fill: 'currentColor', stroke: 'none' }]
+	],
+	modem: [
+		['rect', { x: '3', y: '8', width: '18', height: '11', rx: '2.5' }],
+		['path', { d: 'M7 8V4M17 8V4M6 13h.01M9.5 13h.01M13 13h5' }]
+	],
+	refresh: [
+		['path', { d: 'M20 11a8 8 0 1 0-2.3 6.3' }],
+		['polyline', { points: '20 4 20 11 13 11' }]
+	],
+	play: [
+		['path', { d: 'M7 4.5l12 7.5-12 7.5z' }]
+	],
+	restart: [
+		['path', { d: 'M4 10a8 8 0 1 1 2 6.5' }],
+		['polyline', { points: '4 4 4 10 10 10' }]
+	],
+	plus: [
+		['path', { d: 'M12 5v14M5 12h14' }]
+	],
+	trash: [
+		['path', { d: 'M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5' }]
+	],
+	alert: [
+		['path', { d: 'M12 3L2.5 20h19L12 3z' }],
+		['path', { d: 'M12 9.5v4.5M12 17h.01' }]
+	],
+	layers: [
+		['polygon', { points: '12 3 21 8 12 13 3 8 12 3' }],
+		['polyline', { points: '3 12 12 17 21 12' }],
+		['polyline', { points: '3 16 12 21 21 16' }]
+	],
+	gauge: [
+		['path', { d: 'M4 18a9 9 0 1 1 16 0' }],
+		['line', { x1: '12', y1: '14', x2: '16', y2: '8' }],
+		['circle', { cx: '12', cy: '14', r: '1.5' }]
+	],
+	bolt: [
+		['path', { d: 'M13 2L4 14h7l-1 8 9-12h-7l1-8z' }]
+	],
+	clock: [
+		['circle', { cx: '12', cy: '12', r: '9' }],
+		['polyline', { points: '12 7 12 12 15.5 14' }]
+	]
+};
+
+function appendIconShapes(group, name) {
+	var shapes = ICON_SHAPES[name] || ICON_SHAPES.pulse;
+
+	shapes.forEach(function(shape) {
+		group.appendChild(svgEl(shape[0], shape[1]));
+	});
+
+	return group;
+}
+
+function iconSvg(name, extraClass) {
+	var attrs = {
+		viewBox: '0 0 24 24',
+		'class': 'h5fan-icon%s'.format(extraClass ? ' ' + extraClass : ''),
+		'aria-hidden': 'true',
+		focusable: 'false'
+	};
+	return appendIconShapes(svgEl('svg', attrs), name);
+}
+
+function dotSvg(cls) {
+	return svgEl('svg', {
+		viewBox: '0 0 8 8', 'class': cls || 'h5fan-dotmark', 'aria-hidden': 'true', focusable: 'false'
+	}, [ svgEl('circle', { cx: '4', cy: '4', r: '3' }) ]);
+}
+
 function show(node, visible) {
 	node.setAttribute('display', visible ? 'inline' : 'none');
 }
@@ -322,528 +495,1060 @@ function textValue(text, tone) {
 }
 
 function tag(text, tone) {
-	return E('span', { 'class': 'h5fan-tag%s'.format(known(tone) ? ' is-%s'.format(tone) : '') }, [ String(text) ]);
+	return E('span', { 'class': 'h5fan-tag%s'.format(known(tone) ? ' is-%s'.format(tone) : '') }, [
+		dotSvg('h5fan-dotmark'),
+		E('span', {}, [ String(text) ])
+	]);
+}
+
+function panelTitle(titleText, iconName, rightNode) {
+	return E('div', { 'class': 'h5fan-panel-head' }, [
+		E('div', { 'class': 'h5fan-panel-title' }, [
+			iconSvg(iconName),
+			E('h3', {}, [ titleText ])
+		]),
+		rightNode || null
+	]);
+}
+
+function buttonWithIcon(iconName, label, cls, handler) {
+	var button = E('button', {
+		'class': cls || 'btn', type: 'button'
+	}, [ iconSvg(iconName), E('span', {}, [ label ]) ]);
+
+	if (typeof handler === 'function')
+		button.addEventListener('click', handler);
+
+	return button;
 }
 
 /* ------------------------------------------------------------------ views */
 
-function mountFanDiagram() {
-	/*
-	 * Geometry of the turbine design: everything is anchored on the rotor
-	 * centre, the 270° progress ring spans 706.86 of the r=150 circumference
-	 * and starts at 135°, so the anchor dot sits at 135° + 2.7° per percent.
-	 */
-	var CX = 210, CY = 195, RING_R = 150, RING_CIRC = 942.48, RING_ARC = 706.86;
-	var blades = [], i;
+function mountHeroFan() {
+	var svg = svgEl('svg', {
+		viewBox: '0 0 64 64', 'class': 'h5fan-logo-svg', 'aria-hidden': 'true', focusable: 'false'
+	});
 
-	for (i = 0; i < 8; i++) {
-		blades.push(svgEl('use', { href: '#h5fan-blade', transform: 'rotate(%d)'.format(i * 45) }));
+	svg.appendChild(svgEl('defs', {}, [
+		svgEl('linearGradient', { id: 'h5fan-logo-grad', x1: '0', y1: '0', x2: '1', y2: '1' }, [
+			svgEl('stop', { offset: '0%', 'stop-color': '#38bdf8' }),
+			svgEl('stop', { offset: '100%', 'stop-color': '#10b981' })
+		])
+	]));
+	svg.appendChild(svgEl('circle', {
+		cx: '32', cy: '32', r: '29.5', fill: 'none', stroke: 'url(#h5fan-logo-grad)', 'stroke-width': '2.6'
+	}));
+
+	var rotor = svgEl('g', { 'class': 'h5fan-mini-rotor' });
+	for (var i = 0; i < 6; i++) {
+		rotor.appendChild(svgEl('path', {
+			d: 'M0 -5.5C-9 -14 -7 -22 1.5 -22c6 0 8 6 0 16.5z',
+			fill: 'url(#h5fan-logo-grad)',
+			transform: 'rotate(%d)'.format(i * 60)
+		}));
 	}
 
+	svg.appendChild(svgEl('g', { transform: 'translate(32 32)' }, [ rotor ]));
+	svg.appendChild(svgEl('circle', { cx: '32', cy: '32', r: '6.8', 'class': 'h5fan-logo-hub' }));
+	svg.appendChild(svgEl('circle', { cx: '32', cy: '32', r: '3', fill: '#0ea5e9' }));
+	return svg;
+}
+
+function mountFanDiagram() {
+	var CX = 180, CY = 160, RING_R = 128;
+	var circumference = 2 * Math.PI * RING_R;
+	var arcLength = circumference * 0.75;
+	var uid = nextUid(), prefix = 'h5fan-fg-' + uid + '-';
+	var targetSpeed = 0, speed = 0, angle = 0, airAngle = 0, lastFrame = 0;
+
 	var defs = svgEl('defs', {}, [
-		svgEl('linearGradient', { id: 'h5fan-plate-grad', x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, [
-			svgEl('stop', { offset: '0%', 'stop-color': '#ffffff' }),
-			svgEl('stop', { offset: '100%', 'stop-color': '#f1f5f9' })
+		svgEl('linearGradient', { id: prefix + 'plate', x1: '0', y1: '0', x2: '1', y2: '1' }, [
+			svgEl('stop', { offset: '0%', 'class': 'h5fan-grad-surface' }),
+			svgEl('stop', { offset: '100%', 'class': 'h5fan-grad-tint' })
 		]),
-		svgEl('radialGradient', { id: 'h5fan-tunnel-grad', cx: '50%', cy: '50%', r: '50%' }, [
-			svgEl('stop', { offset: '0%', 'stop-color': '#e0f2fe', 'stop-opacity': '0.6' }),
-			svgEl('stop', { offset: '65%', 'stop-color': '#f8fafc', 'stop-opacity': '0.9' }),
-			svgEl('stop', { offset: '100%', 'stop-color': '#e2e8f0', 'stop-opacity': '1' })
+		svgEl('radialGradient', { id: prefix + 'tunnel', cx: '50%', cy: '45%', r: '55%' }, [
+			svgEl('stop', { offset: '0%', 'class': 'h5fan-grad-tunnel-in' }),
+			svgEl('stop', { offset: '100%', 'class': 'h5fan-grad-tunnel-out' })
 		]),
-		svgEl('linearGradient', { id: 'h5fan-progress-grad', x1: '0%', y1: '100%', x2: '100%', y2: '0%' }, [
+			svgEl('linearGradient', { id: prefix + 'ring', x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, [
 			svgEl('stop', { offset: '0%', 'stop-color': '#38bdf8' }),
-			svgEl('stop', { offset: '50%', 'stop-color': '#0284c7' }),
+			svgEl('stop', { offset: '55%', 'stop-color': '#0ea5e9' }),
+			svgEl('stop', { offset: '100%', 'stop-color': '#10b981' })
+		]),
+		svgEl('linearGradient', { id: prefix + 'blade', x1: '0', y1: '0', x2: '1', y2: '1' }, [
+			svgEl('stop', { offset: '0%', 'stop-color': '#7dd3fc' }),
+			svgEl('stop', { offset: '55%', 'stop-color': '#38bdf8' }),
 			svgEl('stop', { offset: '100%', 'stop-color': '#2563eb' })
 		]),
-		svgEl('linearGradient', { id: 'h5fan-blade-grad', x1: '0%', y1: '100%', x2: '100%', y2: '0%' }, [
-			svgEl('stop', { offset: '0%', 'stop-color': '#0284c7', 'stop-opacity': '0.15' }),
-			svgEl('stop', { offset: '55%', 'stop-color': '#38bdf8', 'stop-opacity': '0.55' }),
-			svgEl('stop', { offset: '100%', 'stop-color': '#0ea5e9', 'stop-opacity': '0.85' })
-		]),
-		svgEl('linearGradient', { id: 'h5fan-blade-edge', x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, [
-			svgEl('stop', { offset: '0%', 'stop-color': '#bae6fd', 'stop-opacity': '0.9' }),
-			svgEl('stop', { offset: '100%', 'stop-color': '#0284c7', 'stop-opacity': '0.2' })
-		]),
-		svgEl('linearGradient', { id: 'h5fan-hub-grad', x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, [
-			svgEl('stop', { offset: '0%', 'stop-color': '#ffffff' }),
-			svgEl('stop', { offset: '100%', 'stop-color': '#cbd5e1' })
+		svgEl('radialGradient', { id: prefix + 'hub', cx: '40%', cy: '35%', r: '65%' }, [
+			svgEl('stop', { offset: '0%', 'class': 'h5fan-grad-hub-in' }),
+			svgEl('stop', { offset: '100%', 'class': 'h5fan-grad-hub-out' })
 		]),
 		svgEl('g', { id: 'h5fan-blade' }, [
 			svgEl('path', {
-				d: 'M -6,-24 C -36,-54 -26,-102 18,-114 C 30,-117 36,-108 30,-96 C 12,-66 10,-42 20,-22 Z',
-				fill: 'url(#h5fan-blade-grad)', stroke: 'url(#h5fan-blade-edge)', 'stroke-width': '1.5'
+				d: 'M -5,-19 C -27,-40 -22,-84 14,-95 C 25,-98 30,-89 25,-78 C 10,-55 8,-35 16,-17 Z',
+				fill: 'url(#' + prefix + 'blade)',
+				stroke: '#ffffff',
+				'stroke-opacity': '0.35',
+				'stroke-width': '0.8',
+				'stroke-linejoin': 'round'
 			}),
 			svgEl('path', {
-				d: 'M 2,-26 C -16,-54 -8,-90 22,-106', fill: 'none',
-				stroke: '#e0f2fe', 'stroke-width': '1.2', 'stroke-linecap': 'round', opacity: '0.7'
+				d: 'M -2,-25 C -14,-46 -9,-76 12,-88',
+				fill: 'none',
+				stroke: '#ffffff',
+				'stroke-opacity': '0.55',
+				'stroke-width': '1.6',
+				'stroke-linecap': 'round'
 			})
 		])
 	]);
 
-	var rotor = svgEl('g', { 'class': 'h5fan-rotor' }, [
-		svgEl('g', { transform: 'translate(%d, %d)'.format(CX, CY) }, blades)
-	]);
+	var rotor = svgEl('g', { 'class': 'h5fan-rotor' });
+	var i;
+	for (i = 0; i < 8; i++) {
+		rotor.appendChild(svgEl('use', {
+			href: '#h5fan-blade',
+			'xlink:href': '#h5fan-blade',
+			transform: 'rotate(%d)'.format(i * 45)
+		}));
+	}
+
 	var airflow = svgEl('g', { 'class': 'h5fan-airflow' }, [
 		svgEl('circle', {
-			cx: CX, cy: CY, r: 92, fill: 'none', stroke: '#38bdf8', 'stroke-width': '1.2',
-			'stroke-dasharray': '18 28 8 22', 'stroke-linecap': 'round', opacity: '0.35'
+			cx: '0', cy: '0', r: '98', fill: 'none', stroke: '#38bdf8',
+			'stroke-width': '1.4', 'stroke-dasharray': '3 13', 'stroke-linecap': 'round'
 		}),
-		svgEl('circle', {
-			cx: CX, cy: CY, r: 64, fill: 'none', stroke: '#0284c7', 'stroke-width': '1',
-			'stroke-dasharray': '12 32', 'stroke-linecap': 'round', opacity: '0.25'
+		svgEl('path', {
+			d: 'M -72,-58 A 92 92 0 0 1 46,-81 M 76,52 A 92 92 0 0 1 -38,82',
+			fill: 'none', stroke: '#38bdf8', 'stroke-opacity': '0.38',
+			'stroke-width': '2.2', 'stroke-linecap': 'round'
 		})
 	]);
-	var progress = svgEl('circle', {
-		cx: CX, cy: CY, r: RING_R, fill: 'none', 'class': 'h5fan-progress-value',
-		'stroke-width': '8', 'stroke-linecap': 'round',
-		'stroke-dasharray': '0 %s'.format(RING_CIRC),
-		transform: 'rotate(135 %d %d)'.format(CX, CY)
-	});
+	var airflowAnchor = svgEl('g', { transform: 'translate(%d %d)'.format(CX, CY) }, [ airflow ]);
+	var rotorAnchor = svgEl('g', { transform: 'translate(%d %d)'.format(CX, CY) }, [ rotor ]);
+
 	var track = svgEl('circle', {
-		cx: CX, cy: CY, r: RING_R, fill: 'none', stroke: '#e2e8f0', 'stroke-width': '8',
-		'stroke-linecap': 'round', 'stroke-dasharray': '%s %s'.format(RING_ARC, RING_CIRC),
+		cx: CX, cy: CY, r: RING_R, fill: 'none', stroke: 'currentColor',
+		'class': 'h5fan-progress-track', 'stroke-width': '10', 'stroke-linecap': 'round',
+		'stroke-dasharray': '%s %s'.format(arcLength.toFixed(2), circumference.toFixed(2)),
 		transform: 'rotate(135 %d %d)'.format(CX, CY)
 	});
-	var anchor = svgEl('circle', {
-		cx: CX, cy: CY - RING_R, r: 6, fill: '#ffffff', 'class': 'h5fan-progress-anchor',
-		stroke: '#2563eb', 'stroke-width': '3', display: 'none'
+
+	var progress = svgEl('circle', {
+		cx: CX, cy: CY, r: RING_R, fill: 'none', stroke: 'url(#' + prefix + 'ring)',
+		'class': 'h5fan-progress-value', 'stroke-width': '10', 'stroke-linecap': 'round',
+		'stroke-dasharray': '0 %s'.format(circumference.toFixed(2)),
+		transform: 'rotate(135 %d %d)'.format(CX, CY)
 	});
-	var capsuleLabel = svgEl('text', {
-		x: 178, y: 347.5, 'class': 'h5fan-capsule-label'
-	}, [ _('Loading…') ]);
-	var capsuleValue = svgEl('text', {
-		x: 216, y: 348, 'class': 'h5fan-capsule-value'
-	}, [ '\u2014' ]);
+
+	var anchor = svgEl('circle', {
+		r: '5.5', fill: '#ffffff', stroke: '#0ea5e9', 'stroke-width': '3', display: 'none'
+	});
+
+	var stator = svgEl('g', {}, [ ]);
+	for (i = 0; i < 24; i++) {
+		var dotPos = polarPoint(CX, CY, 109, i * 15);
+		stator.appendChild(svgEl('circle', {
+			cx: dotPos.x.toFixed(2), cy: dotPos.y.toFixed(2), r: i % 3 === 0 ? '1.8' : '1.2',
+			'class': 'h5fan-stator-dot'
+		}));
+	}
+
+	var capsuleRect = svgEl('rect', {
+		x: '104', y: '298', width: '152', height: '40', rx: '20',
+		'class': 'h5fan-capsule-bg'
+	});
+	var capsuleHalo = svgEl('circle', { cx: '124', cy: '318', r: '8', 'class': 'h5fan-dot-halo' });
+	var capsuleDot = svgEl('circle', { cx: '124', cy: '318', r: '4.5', 'class': 'h5fan-dot' });
+	var capsuleLabel = svgEl('text', { x: '140', y: '323', 'class': 'h5fan-capsule-label' });
+	var capsuleValue = svgEl('text', { x: '190', y: '323', 'class': 'h5fan-capsule-value' });
 
 	var svg = svgEl('svg', {
-		viewBox: '0 0 420 420', 'class': 'h5fan-fan', role: 'img',
-		preserveAspectRatio: 'xMidYMid meet', 'aria-label': _('Fan diagram')
+		viewBox: '0 0 360 350', 'class': 'h5fan-fan', role: 'img',
+		'aria-label': _('Schematic fan. The animation follows the applied controller output and is not a measured shaft speed.')
 	}, [
 		svgEl('title', {}, [ _('Fan diagram') ]),
-		svgEl('desc', {}, [ _('Schematic fan. The animation follows the applied controller output and is not a measured shaft speed.') ]),
+		svgEl('desc', {}, [ 'Schematic animation following applied output; not a measured shaft speed.' ]),
 		defs,
-		svgEl('circle', { cx: CX, cy: CY, r: 168, fill: 'url(#h5fan-plate-grad)', stroke: '#ffffff', 'stroke-width': '2' }),
+		svgEl('circle', { cx: CX, cy: CY, r: '154', 'class': 'h5fan-fan-outer-ring' }),
+		svgEl('circle', { cx: CX, cy: CY, r: '146', fill: 'url(#' + prefix + 'plate)', 'class': 'h5fan-fan-plate' }),
+		svgEl('circle', { cx: CX, cy: CY, r: '116', fill: 'url(#' + prefix + 'tunnel)', 'class': 'h5fan-fan-tunnel' }),
+		stator,
 		track,
 		progress,
-		anchor,
-		svgEl('circle', { cx: CX, cy: CY, r: 130, fill: 'url(#h5fan-tunnel-grad)', stroke: '#cbd5e1', 'stroke-width': '1', 'stroke-opacity': '0.6' }),
-		svgEl('circle', { cx: CX, cy: CY, r: 122, fill: 'none', stroke: '#94a3b8', 'stroke-width': '3', 'stroke-dasharray': '1.5 11.27', opacity: '0.45' }),
-		airflow,
-		rotor,
-		svgEl('g', {}, [
-			svgEl('circle', { cx: CX, cy: CY, r: 34, fill: 'url(#h5fan-hub-grad)', stroke: '#ffffff', 'stroke-width': '2' }),
-			svgEl('circle', { cx: CX, cy: CY, r: 24, fill: '#f8fafc', stroke: '#e2e8f0', 'stroke-width': '1.5' }),
-			svgEl('circle', { cx: CX, cy: CY, r: 9, fill: 'url(#h5fan-progress-grad)' }),
-			svgEl('circle', { cx: CX - 2.5, cy: CY - 2.5, r: 2.5, fill: '#ffffff', opacity: '0.8' })
+		airflowAnchor,
+		rotorAnchor,
+		svgEl('g', { transform: 'translate(%d %d)'.format(CX, CY) }, [
+			svgEl('circle', { cx: '0', cy: '0', r: '28', fill: 'url(#' + prefix + 'hub)', 'class': 'h5fan-hub' }),
+			svgEl('circle', { cx: '0', cy: '0', r: '19', fill: 'none', stroke: '#38bdf8', 'stroke-opacity': '0.45', 'stroke-width': '1.5' }),
+			svgEl('circle', { cx: '0', cy: '0', r: '6', fill: '#0ea5e9' })
 		]),
-		svgEl('g', {}, [
-			svgEl('rect', { x: 142, y: 322, width: 136, height: 40, rx: 20, fill: '#ffffff', stroke: '#f1f5f9', 'stroke-width': '1.5' }),
-			svgEl('circle', { cx: 164, cy: 342, r: 4.5, fill: '#0ea5e9', 'class': 'h5fan-dot' }),
-			svgEl('circle', { cx: 164, cy: 342, r: 8, fill: '#0ea5e9', opacity: '0.15' }),
-			capsuleLabel,
-			capsuleValue
-		])
+		anchor,
+		capsuleRect,
+		capsuleHalo,
+		capsuleDot,
+		capsuleLabel,
+		capsuleValue
 	]);
 
+	function applyRing(fraction) {
+		var dash = (arcLength * clamp(fraction, 0, 1)).toFixed(2) + ' ' + circumference.toFixed(2);
+		progress.setAttribute('stroke-dasharray', dash);
+		progress.style.strokeDasharray = dash;
+	}
+
 	svg.h5update = function(status) {
-		var fan = status.fan || {}, controller = status.controller || {};
-		var health = controller.health || 'stopped';
+		var data = status || {}, fan = data.fan || data, controller = data.controller || {};
+		var health = controller.health || (fan.fault ? 'failsafe' : 'ok');
 		var applied = known(fan.applied_pwm) ? fan.applied_pwm : null;
-		var live = known(fan.pwm_value) ? fan.pwm_value : applied;
-		var percent = known(live) ? percentOfPwm(live) : null;
-		var classes = [ 'h5fan-fan' ];
+		var shown = known(fan.pwm_value) ? fan.pwm_value : (applied !== null ? applied : fan.requested_pwm);
+		var percent = (shown === null || shown === undefined) ? null : percentOfPwm(shown);
+		var hasOutput = percent !== null;
+		var tone = 'ok', stateClass = 'is-live', label = _('Running');
 
-		if (health === 'error' || health === 'stopped')
-			classes.push('is-unknown');
-		else if (health === 'failsafe')
-			classes.push('is-fault');
-		else if (percent === null || percent === 0)
-			classes.push('is-stopped');
-		else if (percent < 34)
-			classes.push('is-slow');
-		else if (percent < 67)
-			classes.push('is-medium');
-		else
-			classes.push('is-fast');
-
-		svg.setAttribute('class', classes.join(' '));
-
-		if (percent === null) {
-			progress.setAttribute('stroke-dasharray', '0 %s'.format(RING_CIRC));
-			anchor.setAttribute('display', 'none');
-			capsuleValue.textContent = '\u2014';
-			rotor.setAttribute('style', '');
-		} else {
-			progress.setAttribute('stroke-dasharray', '%s %s'.format(
-				(RING_ARC * percent / 100).toFixed(2), RING_CIRC));
-			var angle = (135 + 2.7 * percent) * Math.PI / 180;
-			anchor.setAttribute('cx', (CX + RING_R * Math.cos(angle)).toFixed(2));
-			anchor.setAttribute('cy', (CY + RING_R * Math.sin(angle)).toFixed(2));
-			anchor.setAttribute('display', 'inline');
-			capsuleValue.textContent = '%d%%'.format(percent);
-			/* The rotor spins faster the harder the fan is driven. */
-			rotor.setAttribute('style', 'animation-duration:%s'.format(
-				(4.6 - 3.7 * percent / 100).toFixed(2) + 's'));
+		if (health === 'failsafe' || fan.fault) {
+			tone = 'fail'; stateClass = 'is-fault'; label = _('Failsafe');
+		} else if (health === 'error') {
+			tone = 'fail'; stateClass = 'is-fault'; label = _('Error');
+		} else if (health === 'stopped') {
+			tone = 'idle'; stateClass = 'is-idle'; label = _('Stopped');
+		} else if (fan.holding || (known(fan.down_delay_remaining_s) && fan.down_delay_remaining_s > 0)) {
+			tone = 'warn'; stateClass = 'is-holding'; label = _('Holding');
+		} else if (fan.mode === 'manual' || (data.settings && data.settings.mode === 'manual')) {
+			tone = 'info'; stateClass = 'is-manual'; label = _('Manual');
+		} else if (percent === 0) {
+			tone = 'idle'; stateClass = 'is-stopped'; label = _('Stopped');
 		}
 
-		if (health === 'failsafe')
-			capsuleLabel.textContent = _('Failsafe');
-		else if (health === 'error')
-			capsuleLabel.textContent = _('Error');
-		else if (health === 'stopped')
-			capsuleLabel.textContent = _('Stopped');
-		else if (percent === 0)
-			capsuleLabel.textContent = _('Idle');
-		else
-			capsuleLabel.textContent = _('Output');
+		svg.setAttribute('class', 'h5fan-fan ' + stateClass + ' tone-' + tone);
+		svg.setAttribute('aria-label', _('Fan output %1$s, %2$s').format(hasOutput ? String(percent) + '%' : _('Unknown'), label));
 
-		svg.setAttribute('aria-label', _('Fan output %1$s, %2$s').format(
-			percent === null ? _('unknown') : '%d%%'.format(percent), capsuleLabel.textContent));
+		if (hasOutput) {
+			applyRing(percent / 100);
+			progress.setAttribute('display', 'inline');
+			progress.style.opacity = '1';
+			var point = polarPoint(CX, CY, RING_R, 135 + 270 * percent / 100);
+			anchor.setAttribute('cx', point.x.toFixed(2));
+			anchor.setAttribute('cy', point.y.toFixed(2));
+			show(anchor, percent > 0);
+			targetSpeed = percent === 0 ? 0 : 36 + percent * 2.6;
+		} else {
+			applyRing(0);
+			progress.setAttribute('opacity', '0.25');
+			progress.style.opacity = '0.25';
+			show(anchor, false);
+			targetSpeed = 0;
+		}
+
+		progress.setAttribute('opacity', hasOutput ? '1' : '0.25');
+
+		capsuleLabel.textContent = label;
+		capsuleValue.textContent = hasOutput ? String(percent) + '%' : '';
+		var labelW = textWidth(label, 13), valueW = hasOutput ? textWidth(capsuleValue.textContent, 15) : 0;
+		var gap = hasOutput ? 8 : 0;
+		var totalText = labelW + gap + valueW;
+		var pillW = Math.min(300, Math.max(136, totalText + 62));
+		var startX = CX - totalText / 2;
+		var dotX = startX - 15;
+
+		capsuleRect.setAttribute('x', (CX - pillW / 2).toFixed(1));
+		capsuleRect.setAttribute('width', pillW.toFixed(1));
+		capsuleDot.setAttribute('cx', dotX.toFixed(1));
+		capsuleHalo.setAttribute('cx', dotX.toFixed(1));
+		capsuleLabel.setAttribute('x', startX.toFixed(1));
+		capsuleValue.setAttribute('x', (startX + labelW + gap).toFixed(1));
 	};
+
+	function reducedMotion() {
+		return typeof window !== 'undefined' && window.matchMedia &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	}
+
+	if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+		var frame = function(nowMs) {
+			if (!svg.isConnected)
+				return;
+
+			var dt = lastFrame ? Math.min(0.1, (nowMs - lastFrame) / 1000) : 0;
+			lastFrame = nowMs;
+
+			if (!reducedMotion() && !(typeof document !== 'undefined' && document.hidden)) {
+				speed += (targetSpeed - speed) * Math.min(1, dt * 4);
+				angle = (angle + speed * dt) % 360;
+				airAngle = (airAngle + speed * dt * 0.42) % 360;
+				rotor.setAttribute('transform', 'rotate(' + angle.toFixed(1) + ')');
+				airflow.setAttribute('transform', 'rotate(' + (-airAngle).toFixed(1) + ')');
+				airflow.style.opacity = String(0.25 + Math.min(0.65, speed / 420));
+			}
+
+			window.requestAnimationFrame(frame);
+		};
+		window.requestAnimationFrame(frame);
+	}
 
 	return svg;
 }
 
+/*
+ * Sweep gauge with 100-unit pathLength so the value arc maps 0-100% directly.
+ * `label` is the already-localised title shown beside/below it.
+ */
+
+/*
+ * Sweep gauge with 100-unit pathLength so the value arc maps 0-100% directly.
+ * `label` is the already-localised title shown beside/below it.
+ */
 function mountGauge(label) {
-	var radius = 44, circumference = 2 * Math.PI * radius;
-	var value = svgEl('circle', {
-		cx: 58, cy: 58, r: radius, 'class': 'h5fan-gauge-value',
-		'stroke-dasharray': '0 %s'.format(circumference),
-		transform: 'rotate(-90 58 58)'
+	var uid = nextUid(), prefix = 'h5fan-gg-' + uid;
+	var CX = 90, CY = 82, R = 58, startAngle = 150, endAngle = 390;
+	var trackD = arcPath(CX, CY, R, startAngle, endAngle);
+	var i, ticks = [];
+
+	for (i = 0; i <= 10; i++) {
+		var angle = startAngle + (endAngle - startAngle) * i / 10;
+		var p1 = polarPoint(CX, CY, R + 12, angle), p2 = polarPoint(CX, CY, R + 16, angle);
+		ticks.push(svgEl('line', {
+			x1: p1.x.toFixed(2), y1: p1.y.toFixed(2), x2: p2.x.toFixed(2), y2: p2.y.toFixed(2),
+			'class': 'h5fan-gauge-tick'
+		}));
+	}
+
+	var value = svgEl('path', {
+		d: trackD, 'class': 'h5fan-gauge-value is-idle', pathLength: '100',
+		'stroke-dasharray': '0 100', fill: 'none'
 	});
-	var number = svgEl('text', { x: 58, y: 60, 'class': 'h5fan-gauge-num', 'text-anchor': 'middle' }, [ '\u2014' ]);
+	value.style.strokeDasharray = '0 100';
+
+	var number = svgEl('text', { x: CX, y: '90', 'text-anchor': 'middle', 'class': 'h5fan-gauge-num' }, [ '—' ]);
+	var sub = svgEl('text', { x: CX, y: '112', 'text-anchor': 'middle', 'class': 'h5fan-gauge-sub' }, [ _('of full speed') ]);
+
 	var svg = svgEl('svg', {
-		viewBox: '0 0 116 116', 'class': 'h5fan-gauge', role: 'img', 'aria-label': _(label)
+		viewBox: '0 0 180 142', 'class': 'h5fan-gauge', role: 'img', 'aria-label': label
 	}, [
-		svgEl('title', {}, [ _(label) ]),
-		value,
-		svgEl('circle', { cx: 58, cy: 58, r: radius, 'class': 'h5fan-gauge-track' }),
-		number,
-		svgEl('text', { x: 58, y: 78, 'class': 'h5fan-gauge-unit', 'text-anchor': 'middle' }, [ '% ' + _('of full speed') ])
+		svgEl('title', {}, [ label ]),
+		svgEl('defs', {}, [
+			svgEl('linearGradient', { id: prefix + '-ok', x1: '0', y1: '0', x2: '1', y2: '1' }, [
+				svgEl('stop', { offset: '0%', style: 'stop-color:#38bdf8' }),
+				svgEl('stop', { offset: '100%', style: 'stop-color:#10b981' })
+			])
+		])
 	]);
 
-	svg.h5update = function(percent, tone) {
-		var shown = known(percent) ? clamp(percent, 0, 100) : 0;
+	svg.appendChild(svgEl('path', {
+		d: trackD, 'class': 'h5fan-gauge-track', pathLength: '100', fill: 'none'
+	}));
+	ticks.forEach(function(tick) { svg.appendChild(tick); });
+	svg.appendChild(value);
+	svg.appendChild(number);
+	svg.appendChild(sub);
 
-		value.setAttribute('stroke-dasharray', '%s %s'.format(circumference * shown / 100, circumference));
-		value.setAttribute('class', 'h5fan-gauge-value is-%s'.format(tone || 'idle'));
-		number.textContent = known(percent) ? '%d'.format(shown) : '\u2014';
-		svg.setAttribute('aria-label', '%s: %s'.format(_(label),
-			known(percent) ? '%d%%'.format(shown) : _('Unavailable')));
+	svg.h5update = function(percent, tone, detail) {
+		var pct = (percent === null || percent === undefined || isNaN(Number(percent))) ? null : clamp(Math.round(Number(percent)), 0, 100);
+		var toneClass = 'is-' + (tone || (pct === null ? 'idle' : 'ok'));
+		value.setAttribute('class', 'h5fan-gauge-value ' + toneClass);
+		number.setAttribute('class', 'h5fan-gauge-num ' + toneClass);
+		var dash = (pct === null ? 0 : pct) + ' 100';
+		value.setAttribute('stroke-dasharray', dash);
+		value.style.strokeDasharray = dash;
+		number.textContent = pct === null ? '—' : String(pct) + '%';
+		sub.textContent = detail || (pct === null ? _('No output reading') : _('of full speed'));
+		svg.setAttribute('aria-label', label + ': ' + number.textContent);
 	};
 
+	svg.h5update(null, 'idle');
 	return svg;
 }
 
 function mountTempBar(slot) {
-	var width = 240, height = 62, min = 20, max = 105, inner = width - 24;
-	var title = svgEl('text', { x: 12, y: 15, 'class': 'h5fan-bar-name' }, [ _(slot.title) ]);
-	var value = svgEl('text', { x: width - 12, y: 15, 'class': 'h5fan-bar-value', 'text-anchor': 'end' }, [ _('Unknown') ]);
-	var track = svgEl('rect', { x: 12, y: 28, width: inner, height: 11, rx: 5.5, 'class': 'h5fan-bar-track' });
-	var fill = svgEl('rect', { x: 12, y: 28, width: 0, height: 11, rx: 5.5, 'class': 'h5fan-bar-fill' });
-	var hatched = svgEl('rect', { x: 12, y: 28, width: inner, height: 11, rx: 5.5, 'class': 'h5fan-bar-hatched' });
-	var note = svgEl('text', { x: 12, y: 55, 'class': 'h5fan-bar-note' }, [ '' ]);
-	var marks = [ slot.band.watch, slot.band.hot, slot.band.critical ].map(function(level) {
-		var x = 12 + (clamp(level, min, max) - min) / (max - min) * inner;
-		return svgEl('line', { x1: x, y1: 24, x2: x, y2: 43, 'class': 'h5fan-bar-tick' });
+	var uid = nextUid(), hatchId = 'h5fan-hatch-' + uid;
+	var LEFT = 12, INNER = 256;
+	var band = slot.band || { watch: 70, hot: 82, critical: 90 };
+	var bandMin = known(band.min) ? band.min : 20;
+	var bandMax = known(band.max) ? band.max : 105;
+	var span = bandMax - bandMin;
+
+	function bandX(temp) {
+		return LEFT + INNER * clamp((temp - bandMin) / span, 0, 1);
+	}
+
+	var iconGroup = appendIconShapes(
+		svgEl('g', { transform: 'translate(12 7) scale(0.75)', 'class': 'h5fan-bar-icon-g' }),
+		slot.icon
+	);
+
+	var nameText = svgEl('text', { x: '36', y: '21', 'class': 'h5fan-bar-name' }, [ _(slot.title) ]);
+	var valueText = svgEl('text', { x: '268', y: '21', 'text-anchor': 'end', 'class': 'h5fan-bar-value is-ok' }, [ '—' ]);
+	var track = svgEl('rect', { x: LEFT, y: '32', width: INNER, height: '10', rx: '5', 'class': 'h5fan-bar-track' });
+	var fill = svgEl('rect', { x: LEFT, y: '32', width: '0', height: '10', rx: '5', 'class': 'h5fan-bar-fill is-ok' });
+	fill.style.width = '0px';
+	var hatched = svgEl('rect', {
+		x: LEFT, y: '32', width: INNER, height: '10', rx: '5',
+		fill: 'url(#' + hatchId + ')', display: 'none', 'class': 'h5fan-bar-hatched'
 	});
+
+	var ticks = ['watch', 'hot', 'critical'].map(function(key) {
+		var x = bandX(band[key]).toFixed(2);
+		return svgEl('g', { 'class': 'h5fan-bar-tickgroup' }, [
+			svgEl('line', { x1: x, y1: '29', x2: x, y2: '45', 'class': 'h5fan-bar-tick' }),
+			svgEl('text', { x: x, y: '58', 'text-anchor': 'middle', 'class': 'h5fan-bar-ticklabel' }, [ String(band[key]) ])
+		]);
+	});
+
+	var noteText = svgEl('text', { x: String(LEFT), y: '81', 'class': 'h5fan-bar-note' }, [ '' ]);
+	var ageText = svgEl('text', { x: '268', y: '81', 'text-anchor': 'end', 'class': 'h5fan-bar-age' }, [ '' ]);
+	var tip = svgEl('title', {}, [ _(slot.title) ]);
+
 	var svg = svgEl('svg', {
-		viewBox: '0 0 %d %d'.format(width, height), 'class': 'h5fan-bar',
-		role: 'img', 'aria-label': _(slot.title)
-	}, [ svgEl('title', {}, [ _(slot.title) ]), track, hatched, fill, title, value, note ].concat(marks));
+		viewBox: '0 0 280 90', 'class': 'h5fan-bar', role: 'img', 'aria-label': _(slot.title)
+	}, [
+		svgEl('defs', {}, [
+			svgEl('pattern', {
+				id: hatchId, patternUnits: 'userSpaceOnUse', width: '6', height: '6', patternTransform: 'rotate(45)'
+			}, [ svgEl('line', { x1: '0', y1: '0', x2: '0', y2: '6', stroke: 'currentColor', 'stroke-opacity': '0.32', 'stroke-width': '2' }) ])
+		]),
+		tip,
+		iconGroup,
+		nameText,
+		valueText,
+		track,
+		fill,
+		hatched
+	]);
+
+	ticks.forEach(function(group) { svg.appendChild(group); });
+	svg.appendChild(noteText);
+	svg.appendChild(ageText);
 
 	svg.h5update = function(reading) {
-		var has = !!(reading && reading.valid && known(reading.value_c));
-		var tone = 'unknown';
+		var state = reading || {};
+		var has = (state.status === 'ok' || state.status === 'valid' || state.valid === true) && known(state.value_c);
+		var val = has ? Number(state.value_c) : null;
+		var tone = has ? sensorBandTone(val, band) : 'muted';
+		var status = state.status || 'missing';
+		var width = has ? (INNER * clamp((val - bandMin) / span, 0, 1)) : 0;
+		var statusText = _(stateName(status));
 
-		show(hatched, !has);
-		fill.setAttribute('width', has ? String(inner * (clamp(reading.value_c, min, max) - min) / (max - min)) : '0');
+		valueText.textContent = has ? formatTemp(val) : (status === 'stale' ? _('Stale') : _('Unknown'));
+		valueText.setAttribute('class', 'h5fan-bar-value is-' + tone);
 
-		if (has) {
-			if (reading.value_c >= slot.band.critical)
-				tone = 'critical';
-			else if (reading.value_c >= slot.band.hot)
-				tone = 'hot';
-			else if (reading.value_c >= slot.band.watch)
-				tone = 'watch';
-			else
-				tone = 'ok';
-		} else if (reading && reading.status === 'stale') {
-			tone = 'stale';
-		} else if (reading && (reading.status === 'invalid' || reading.status === 'failed')) {
-			tone = 'bad';
-		}
+		fill.setAttribute('width', has ? width.toFixed(2) : '0');
+		fill.style.width = (has ? width.toFixed(2) : '0') + 'px';
+		fill.setAttribute('class', 'h5fan-bar-fill is-' + (has ? tone : 'idle'));
+		hatched.setAttribute('display', has ? 'none' : 'inline');
 
-		fill.setAttribute('class', 'h5fan-bar-fill is-%s'.format(tone));
-		value.textContent = has ? formatTemp(reading.value_c) : _('Unknown');
-		note.textContent = reading
-			? (has
-				? '%s · %s'.format(reading.source || '\u2014', formatAge(reading.age_s))
-				: '%s · %s'.format(_(stateName(reading.status)), reading.error || _('no reading')))
-			: '';
-		svg.setAttribute('aria-label', '%s: %s'.format(_(slot.title),
-			has ? formatTemp(reading.value_c) : _('Unavailable')));
+		iconGroup.setAttribute('class', 'h5fan-bar-icon-g is-' + tone);
+
+		var sourceLabel = readingSourceText(state);
+		var leftNote = has ? (sourceLabel || _('live sample')) : statusText;
+		if (!has && state.error)
+			leftNote = statusText + ' · ' + state.error;
+		else if (!has && sourceLabel)
+			leftNote = statusText + ' · ' + sourceLabel;
+
+		noteText.textContent = fitText(leftNote, 158, 10.5);
+		ageText.textContent = fitText(known(state.age_s) ? formatAge(state.age_s) : statusText, 96, 10.5);
+		tip.textContent = [ _(slot.title), leftNote, known(state.age_s) ? formatAge(state.age_s) : '' ]
+			.filter(function(part) { return !!part; }).join(' · ');
+		svg.setAttribute('aria-label', tip.textContent);
 	};
 
 	return svg;
 }
 
+function sensorBandTone(value, band) {
+	if (value >= band.critical)
+		return 'critical';
+	if (value >= band.hot)
+		return 'hot';
+	if (value >= band.watch)
+		return 'watch';
+	return 'ok';
+}
+
+function readingSourceText(state) {
+	var source = state.source || '';
+	if (!source)
+		return '';
+
+	var map = {
+		'thermal': _('live sample'),
+		'hwmon': _('live sample'),
+		'qca-wifi': _('live sample'),
+		'ath10k': _('live sample'),
+		'ath11k': _('live sample'),
+		'ath12k': _('live sample'),
+		'iwinfo': _('live sample'),
+		'modem-cache': _('cached snapshot') + ' · mt5700'
+	};
+
+	if (map[source])
+		return map[source];
+
+	return source.replace(/^hwmon:/, '').replace(/^thermal:/, '');
+}
+
+/*
+ * Responsive SVG curve chart. Wide viewBox on desktop and a compact, taller
+ * viewBox on phones so labels stay legible instead of shrinking to 4px text.
+ * Hovering/touching the plot inspects any temperature with a crosshair.
+ */
 function mountCurveChart() {
-	/*
-	 * Geometry of the curve card design: the plot spans 20°..110 °C across
-	 * x=88..808 and 0..100% down y=130..390, everything else hangs off those
-	 * anchors.
-	 */
-	var left = 88, right = 808, top = 130, bottom = 390, plotWidth = right - left;
-	var minTemp = 20, maxTemp = 110;
-
-	function xFor(temp) {
-		return left + clamp((temp - minTemp) / (maxTemp - minTemp), 0, 1) * plotWidth;
-	}
-
-	function yFor(percent) {
-		return bottom - clamp(percent, 0, 100) * (bottom - top) / 100;
-	}
-
-	var grid = svgEl('g', { 'class': 'h5fan-grid' });
-	var axis = svgEl('g', { 'class': 'h5fan-axis' });
-	var area = svgEl('path', { 'class': 'h5fan-area', fill: 'url(#h5fan-area-grad)' });
-	var line = svgEl('path', {
-		'class': 'h5fan-curve', fill: 'none',
-		stroke: 'url(#h5fan-curve-grad)', 'stroke-width': '3.6',
-		'stroke-linecap': 'round', 'stroke-linejoin': 'round', filter: 'url(#h5fan-glow)'
+	var WIDE = { mode: 'wide', w: 920, h: 506, left: 62, right: 886, top: 62, bottom: 380, fontTick: 12, fontNode: 11.5 };
+	var NARROW = { mode: 'narrow', w: 420, h: 478, left: 42, right: 404, top: 58, bottom: 336, fontTick: 11.5, fontNode: 10.5 };
+	var cfg = Object.assign({}, WIDE), lastData = null, lastPoints = [];
+	var svg = svgEl('svg', {
+		viewBox: '0 0 ' + cfg.w + ' ' + cfg.h, 'class': 'h5fan-chart', role: 'img',
+		'aria-label': _('Temperature to fan output curve')
 	});
-	var floorLine = svgEl('line', {
-		'class': 'h5fan-floor', x1: left, x2: right,
-		stroke: '#ef4444', 'stroke-width': '2.2', 'stroke-dasharray': '8 6', opacity: '0.85'
-	});
-	var floorLabel = svgEl('text', {
-		x: 766, y: 278.5, 'class': 'h5fan-line-pill-text is-floor', 'text-anchor': 'middle'
-	}, [ '' ]);
-	var floorPill = svgEl('rect', {
-		x: 730, y: 266, width: 72, height: 18, rx: 4, 'class': 'h5fan-line-pill is-floor'
-	});
-	var targetLine = svgEl('line', {
-		'class': 'h5fan-target', x1: left, x2: right,
-		stroke: '#3b82f6', 'stroke-width': '2.2', 'stroke-dasharray': '4 5', opacity: '0.9'
-	});
-	var targetLabel = svgEl('text', {
-		x: 766, y: 235.5, 'class': 'h5fan-line-pill-text is-target', 'text-anchor': 'middle'
-	}, [ '' ]);
-	var targetPill = svgEl('rect', {
-		x: 730, y: 223, width: 72, height: 18, rx: 4, 'class': 'h5fan-line-pill is-target'
-	});
-	var cursor = svgEl('line', {
-		'class': 'h5fan-cursor', y1: top, y2: bottom,
-		stroke: 'url(#h5fan-beam-grad)', 'stroke-width': '2'
-	});
-	var markerPulse = svgEl('circle', { r: 10, 'class': 'h5fan-marker-pulse' });
-	var marker = svgEl('circle', { r: 8.5, 'class': 'h5fan-marker' });
-	var tooltipText = svgEl('text', {
-		x: 0, y: 18.5, 'class': 'h5fan-tooltip-text', 'text-anchor': 'middle'
-	}, [ '' ]);
-	var tooltip = svgEl('g', { 'class': 'h5fan-tooltip', display: 'none' }, [
-		svgEl('rect', { x: -52, y: 0, width: 104, height: 28, rx: 8, 'class': 'h5fan-tooltip-box' }),
-		svgEl('path', { d: 'M -5,28 L 0,34 L 5,28 Z', 'class': 'h5fan-tooltip-box' }),
-		tooltipText
-	]);
-	var nodes = svgEl('g', {});
-	var error = svgEl('text', {
-		x: (left + right) / 2, y: (top + bottom) / 2, 'class': 'h5fan-chart-error', 'text-anchor': 'middle'
-	}, [ '' ]);
-
-	[ 0, 25, 50, 75, 100 ].forEach(function(level) {
-		grid.appendChild(svgEl('line', {
-			x1: left, x2: right, y1: yFor(level), y2: yFor(level),
-			'class': level % 50 ? 'h5fan-grid-line is-dashed' : 'h5fan-grid-line'
-		}));
-		axis.appendChild(svgEl('text', {
-			x: left - 14, y: yFor(level) + 4.5, 'class': 'h5fan-tick', 'text-anchor': 'end'
-		}, [ '%d%%'.format(level) ]));
-	});
-
-	[ 20, 35, 50, 65, 80, 95, 110 ].forEach(function(temp) {
-		grid.appendChild(svgEl('line', {
-			x1: xFor(temp), x2: xFor(temp), y1: top, y2: bottom,
-			'class': temp === minTemp || temp === maxTemp ? 'h5fan-grid-line is-edge' : 'h5fan-grid-line is-faint'
-		}));
-		axis.appendChild(svgEl('text', {
-			x: xFor(temp), y: bottom + 24, 'class': 'h5fan-tick', 'text-anchor': 'middle'
-		}, [ '%d°'.format(temp) ]));
-	});
-
-	axis.appendChild(svgEl('line', {
-		x1: left, x2: left, y1: top, y2: bottom, 'class': 'h5fan-axis-line'
-	}));
-	axis.appendChild(svgEl('line', {
-		x1: left, x2: right, y1: bottom, y2: bottom, 'class': 'h5fan-axis-line is-baseline'
-	}));
-	axis.appendChild(svgEl('text', {
-		x: left, y: bottom + 48, 'class': 'h5fan-axis-name'
-	}, [ _('Temperature (°C)') ]));
-
-	var legend = svgEl('g', { 'class': 'h5fan-legend' }, [
-		svgEl('g', { transform: 'translate(44, 462)' }, [
-			svgEl('rect', { x: 0, y: 0, width: 166, height: 36, rx: 10, 'class': 'h5fan-legend-pill is-green' }),
-			svgEl('line', { x1: 14, y1: 18, x2: 32, y2: 18, stroke: '#10b981', 'stroke-width': '3', 'stroke-linecap': 'round' }),
-			svgEl('circle', { cx: 23, cy: 18, r: 3.5, fill: '#ffffff', stroke: '#10b981', 'stroke-width': '2' }),
-			svgEl('text', { x: 40, y: 23, 'class': 'h5fan-legend-text is-green' }, [ _('Solid green: the control function') ])
+	var defs = svgEl('defs', {}, [
+		svgEl('linearGradient', { id: 'h5fan-curve-grad', x1: '0', y1: '0', x2: '1', y2: '0' }, [
+			svgEl('stop', { offset: '0%', 'stop-color': '#10b981' }),
+			svgEl('stop', { offset: '60%', 'stop-color': '#0ea5e9' }),
+			svgEl('stop', { offset: '100%', 'stop-color': '#2563eb' })
 		]),
-		svgEl('g', { transform: 'translate(224, 462)' }, [
-			svgEl('rect', { x: 0, y: 0, width: 192, height: 36, rx: 10, 'class': 'h5fan-legend-pill is-red' }),
-			svgEl('line', { x1: 14, y1: 18, x2: 34, y2: 18, stroke: '#ef4444', 'stroke-width': '2.5', 'stroke-dasharray': '5 3', 'stroke-linecap': 'round' }),
-			svgEl('text', { x: 42, y: 23, 'class': 'h5fan-legend-text is-red' }, [ _('Red dashed: kernel safety floor') ])
-		]),
-		svgEl('g', { transform: 'translate(430, 462)' }, [
-			svgEl('rect', { x: 0, y: 0, width: 166, height: 36, rx: 10, 'class': 'h5fan-legend-pill is-blue' }),
-			svgEl('line', { x1: 14, y1: 18, x2: 34, y2: 18, stroke: '#3b82f6', 'stroke-width': '2.5', 'stroke-dasharray': '3 3', 'stroke-linecap': 'round' }),
-			svgEl('text', { x: 42, y: 23, 'class': 'h5fan-legend-text is-blue' }, [ _('Blue dashed: target output') ])
-		]),
-		svgEl('g', { transform: 'translate(610, 462)' }, [
-			svgEl('rect', { x: 0, y: 0, width: 192, height: 36, rx: 10, 'class': 'h5fan-legend-pill is-marker' }),
-			svgEl('circle', { cx: 24, cy: 18, r: 5.5, fill: '#ffffff', stroke: '#3b82f6', 'stroke-width': '3' }),
-			svgEl('text', { x: 40, y: 23, 'class': 'h5fan-legend-text is-marker' }, [ _('Marker: current control temperature') ])
+		svgEl('linearGradient', { id: 'h5fan-area-grad', x1: '0', y1: '0', x2: '0', y2: '1' }, [
+			svgEl('stop', { offset: '0%', 'stop-color': '#10b981', 'stop-opacity': '0.24' }),
+			svgEl('stop', { offset: '100%', 'stop-color': '#10b981', 'stop-opacity': '0.02' })
 		])
 	]);
+	svg.appendChild(defs);
 
-	var svg = svgEl('svg', {
-		viewBox: '0 0 880 540', 'class': 'h5fan-chart', role: 'img',
-		preserveAspectRatio: 'xMidYMid meet', 'aria-label': _('Fan curve')
-	}, [
-		svgEl('title', {}, [ _('Temperature to fan output curve') ]),
-		svgEl('desc', {}, [ _('Every point on the line is the output the controller applies at that temperature.') ]),
-		svgEl('defs', {}, [
-			svgEl('linearGradient', { id: 'h5fan-curve-grad', x1: '0%', y1: '100%', x2: '100%', y2: '0%' }, [
-				svgEl('stop', { offset: '0%', 'stop-color': '#10b981' }),
-				svgEl('stop', { offset: '50%', 'stop-color': '#059669' }),
-				svgEl('stop', { offset: '100%', 'stop-color': '#0d9488' })
-			]),
-			svgEl('linearGradient', { id: 'h5fan-area-grad', x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, [
-				svgEl('stop', { offset: '0%', 'stop-color': '#10b981', 'stop-opacity': '0.28' }),
-				svgEl('stop', { offset: '65%', 'stop-color': '#10b981', 'stop-opacity': '0.08' }),
-				svgEl('stop', { offset: '100%', 'stop-color': '#10b981', 'stop-opacity': '0.0' })
-			]),
-			svgEl('linearGradient', { id: 'h5fan-beam-grad', x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, [
-				svgEl('stop', { offset: '0%', 'stop-color': '#3b82f6', 'stop-opacity': '0.9' }),
-				svgEl('stop', { offset: '50%', 'stop-color': '#3b82f6', 'stop-opacity': '0.5' }),
-				svgEl('stop', { offset: '100%', 'stop-color': '#3b82f6', 'stop-opacity': '0.15' })
-			]),
-			svgEl('filter', { id: 'h5fan-glow', x: '-5%', y: '-10%', width: '110%', height: '125%' }, [
-				svgEl('feDropShadow', { dx: '0', dy: '5', stdDeviation: '4', 'flood-color': '#059669', 'flood-opacity': '0.22' })
-			]),
-			svgEl('filter', { id: 'h5fan-node-shadow', x: '-30%', y: '-30%', width: '160%', height: '160%' }, [
-				svgEl('feDropShadow', { dx: '0', dy: '2', stdDeviation: '3', 'flood-color': '#0f172a', 'flood-opacity': '0.12' })
-			]),
-			svgEl('g', { id: 'h5fan-point' }, [
-				svgEl('circle', { cx: 0, cy: 0, r: 6, fill: '#ffffff', stroke: '#10b981', 'stroke-width': '3', filter: 'url(#h5fan-node-shadow)' })
-			])
-		]),
-		svgEl('rect', { x: left, y: top, width: plotWidth, height: bottom - top, 'class': 'h5fan-plot-bg' }),
-		grid, axis, area, floorLine, floorPill, floorLabel, targetLine, targetPill, targetLabel,
-		line, cursor, markerPulse, marker, tooltip, nodes, error, legend
-	]);
+	var scene = svgEl('g', { 'class': 'h5fan-chart-scene' });
+	svg.appendChild(scene);
 
-	svg.h5update = function(data) {
-		var points = data.points || [];
-		var usable = !data.error && points.length >= 2;
+	var refs = {};
+	var hoverGroup = null, hoverLine = null, hoverDot = null, hoverBox = null, hoverText = null, hoverActive = false;
 
-		error.textContent = data.error || '';
-		show(error, !!data.error);
-		show(line, usable);
-		show(area, usable);
+	function currentMode() {
+		var width = (svg.parentNode && svg.parentNode.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 0) || 920;
+		return width < 560 ? 'narrow' : 'wide';
+	}
 
-		if (!usable) {
-			clear(nodes);
-			show(marker, false);
-			show(markerPulse, false);
-			show(cursor, false);
-			show(targetLine, false);
-			show(targetPill, false);
-			show(targetLabel, false);
-			show(floorLine, false);
-			show(floorPill, false);
-			show(floorLabel, false);
-			show(tooltip, false);
-			svg.setAttribute('aria-label', _('Curve unavailable: %s').format(data.error || ''));
+	function xFor(temp) {
+		return cfg.left + (clamp(temp, 20, 110) - 20) / 90 * (cfg.right - cfg.left);
+	}
+
+	function yFor(value) {
+		return cfg.bottom - clamp(value, 0, 100) / 100 * (cfg.bottom - cfg.top);
+	}
+
+	function makePill(x, y, width, height, labelText, tone) {
+		var group = svgEl('g', { 'class': 'h5fan-pill-g' });
+		group.appendChild(svgEl('rect', {
+			x: x.toFixed(1), y: y.toFixed(1), width: width.toFixed(1), height: String(height),
+			rx: (height / 2).toFixed(1), 'class': 'h5fan-pill-box'
+		}));
+		group.appendChild(svgEl('text', {
+			x: (x + width / 2).toFixed(1), y: (y + height * 0.69).toFixed(1),
+			'text-anchor': 'middle', 'class': 'h5fan-pill-text is-' + tone,
+			'font-size': String(cfg.fontNode)
+		}, [ labelText ]));
+		return group;
+	}
+
+	function onPoint(clientX) {
+		if (typeof clientX !== 'number' || !svg.getBoundingClientRect || !lastData)
+			return;
+		var rect = svg.getBoundingClientRect();
+		if (!rect.width)
+			return;
+		var svgX = (clientX - rect.left) / rect.width * cfg.w;
+		var temp = Math.round(20 + (svgX - cfg.left) / (cfg.right - cfg.left) * 90);
+		if (temp < 20 || temp > 110)
+			return;
+
+		var at = curvePercentAt(lastPoints, temp);
+		if (at === null) {
+			show(hoverGroup, false);
+			hoverActive = false;
 			return;
 		}
+		var x = xFor(temp), y = yFor(at);
+		var text = '%d °C · %d%%'.format(temp, at);
+		var w = textWidth(text, cfg.fontNode) + 24;
+		var bx = clamp(x - w / 2, cfg.left, cfg.right - w);
+		var by = Math.max(cfg.top + 2, y - 42);
+		hoverLine.setAttribute('x1', x.toFixed(1));
+		hoverLine.setAttribute('x2', x.toFixed(1));
+		hoverDot.setAttribute('cx', x.toFixed(1));
+		hoverDot.setAttribute('cy', y.toFixed(1));
+		hoverBox.setAttribute('x', bx.toFixed(1));
+		hoverBox.setAttribute('y', by.toFixed(1));
+		hoverBox.setAttribute('width', w.toFixed(1));
+		hoverText.setAttribute('x', (bx + w / 2).toFixed(1));
+		hoverText.setAttribute('y', (by + 17.5).toFixed(1));
+		hoverText.textContent = text;
+		show(hoverGroup, true);
+		hoverActive = true;
+		show(refs.tooltip, false);
+	}
 
-		var path = '', i;
+	function onLeave() {
+		hoverActive = false;
+		if (hoverGroup)
+			show(hoverGroup, false);
+		if (lastData && refs.tooltip)
+			paintScene(lastData);
+	}
 
-		for (i = minTemp; i <= maxTemp; i++)
-			path += '%s%s %s'.format(i === minTemp ? 'M' : 'L', xFor(i).toFixed(2), yFor(curvePercentAt(points, i)).toFixed(2));
+	function buildScene() {
+		clear(scene);
+		refs = {};
+		svg.setAttribute('viewBox', '0 0 ' + cfg.w + ' ' + cfg.h);
 
-		line.setAttribute('d', path);
-		area.setAttribute('d', '%s L%s %s L%s %s Z'.format(
-			path, right.toFixed(2), bottom.toFixed(2), left.toFixed(2), bottom.toFixed(2)));
+		var grid = svgEl('g', { 'class': 'h5fan-grid' });
+		[0, 25, 50, 75, 100].forEach(function(value) {
+			var y = yFor(value).toFixed(1);
+			grid.appendChild(svgEl('line', { x1: String(cfg.left), y1: y, x2: String(cfg.right), y2: y, 'class': 'h5fan-grid-line' }));
+			grid.appendChild(svgEl('text', {
+				x: String(cfg.left - 9), y: (yFor(value) + 4).toFixed(1), 'text-anchor': 'end',
+				'class': 'h5fan-tick-text', 'font-size': String(cfg.fontTick)
+			}, [ value + '%' ]));
+		});
+		[20, 35, 50, 65, 80, 95, 110].forEach(function(temp) {
+			grid.appendChild(svgEl('text', {
+				x: xFor(temp).toFixed(1), y: String(cfg.bottom + 21), 'text-anchor': 'middle',
+				'class': 'h5fan-tick-text', 'font-size': String(cfg.fontTick)
+			}, [ temp + '°' ]));
+		});
+		grid.appendChild(svgEl('line', { x1: String(cfg.left), y1: String(cfg.top), x2: String(cfg.left), y2: String(cfg.bottom), 'class': 'h5fan-axis-line' }));
+		grid.appendChild(svgEl('line', { x1: String(cfg.left), y1: String(cfg.bottom), x2: String(cfg.right), y2: String(cfg.bottom), 'class': 'h5fan-axis-line' }));
+		grid.appendChild(svgEl('text', {
+			x: String(cfg.left), y: String(cfg.bottom + 41), 'class': 'h5fan-axis-label', 'font-size': String(cfg.fontTick)
+		}, [ _('Temperature (°C)') ]));
+		scene.appendChild(grid);
 
-		clear(nodes);
+		refs.area = svgEl('path', { fill: 'url(#h5fan-area-grad)' });
+		refs.floor = svgEl('line', { 'class': 'h5fan-floor-line' });
+		refs.target = svgEl('line', { 'class': 'h5fan-target-line' });
+		refs.curve = svgEl('path', {
+			'class': 'h5fan-curve-line', fill: 'none', stroke: 'url(#h5fan-curve-grad)',
+			'stroke-width': '3.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+		});
+		refs.cursor = svgEl('line', { 'class': 'h5fan-cursor-line' });
+		refs.marker = svgEl('circle', { r: '10', 'class': 'h5fan-marker-ring' });
+		refs.markerCore = svgEl('circle', { r: '4.5', 'class': 'h5fan-marker-core' });
+		refs.nodes = svgEl('g', { 'class': 'h5fan-curve-nodes' });
+		refs.floorLabel = svgEl('g');
+		refs.targetLabel = svgEl('g');
 
-		points.forEach(function(point) {
-			var label = '%d°:%d%%'.format(point.temp, point.percent);
-			nodes.appendChild(svgEl('g', { transform: 'translate(%s, %s)'.format(
-				xFor(point.temp).toFixed(2), yFor(point.percent).toFixed(2)) }, [
-				svgEl('use', { href: '#h5fan-point' }),
-				svgEl('rect', { x: -32, y: -32, width: 64, height: 20, rx: 5, 'class': 'h5fan-node-pill' }),
-				svgEl('text', { x: 0, y: -18, 'class': 'h5fan-node-text', 'text-anchor': 'middle' }, [ label ])
-			]));
+		[refs.area, refs.floor, refs.target, refs.cursor, refs.curve, refs.nodes, refs.marker, refs.markerCore, refs.floorLabel, refs.targetLabel].forEach(function(node) {
+			scene.appendChild(node);
 		});
 
-		if (known(data.targetPercent)) {
-			targetLine.setAttribute('y1', yFor(data.targetPercent));
-			targetLine.setAttribute('y2', yFor(data.targetPercent));
-			targetPill.setAttribute('y', (yFor(data.targetPercent) - 24).toFixed(2));
-			targetLabel.setAttribute('y', (yFor(data.targetPercent) - 11.5).toFixed(2));
-			targetLabel.textContent = _('Target %d%%').format(data.targetPercent);
-			show(targetLine, true);
-			show(targetPill, true);
-			show(targetLabel, true);
-		} else {
-			show(targetLine, false);
-			show(targetPill, false);
-			show(targetLabel, false);
+		refs.tooltip = svgEl('g');
+		refs.tooltipBox = svgEl('rect', { height: '28', rx: '14', 'class': 'h5fan-tooltip-box' });
+		refs.tooltipText = svgEl('text', { y: String(cfg.top - 20.5), 'text-anchor': 'middle', 'class': 'h5fan-tooltip-text' });
+		refs.tooltip.appendChild(refs.tooltipBox);
+		refs.tooltip.appendChild(refs.tooltipText);
+		scene.appendChild(refs.tooltip);
+
+		refs.message = svgEl('text', {
+			x: ((cfg.left + cfg.right) / 2).toFixed(1), y: ((cfg.top + cfg.bottom) / 2).toFixed(1),
+			'text-anchor': 'middle', 'class': 'h5fan-chart-msg', 'font-size': '12.5'
+		});
+		scene.appendChild(refs.message);
+
+		/* Compact legend with exact-width pills packed into rows that fit. */
+		var legendItems = [
+			{ label: _('Control curve'), tone: 'green' },
+			{ label: _('Kernel floor'), tone: 'red' },
+			{ label: _('Target output'), tone: 'blue' },
+			{ label: _('Control temperature'), tone: 'accent' }
+		];
+		var legendX = cfg.left, legendY = cfg.bottom + 52, pillH = 22;
+		legendItems.forEach(function(item) {
+			var text = fitText(item.label, cfg.mode === 'narrow' ? 180 : 230, cfg.fontNode);
+			var w = textWidth(text, cfg.fontNode) + 36;
+			if (legendX + w > cfg.right + 4) {
+				legendX = cfg.left;
+				legendY += pillH + 7;
+			}
+			var g = svgEl('g', { transform: 'translate(' + legendX.toFixed(1) + ' ' + legendY.toFixed(1) + ')' });
+			g.appendChild(svgEl('rect', { width: w.toFixed(1), height: String(pillH), rx: '11', 'class': 'h5fan-legend-pill' }));
+			g.appendChild(svgEl('line', { x1: '9', y1: String(pillH / 2), x2: '22', y2: String(pillH / 2), 'class': 'h5fan-legend-swatch is-' + item.tone }));
+			g.appendChild(svgEl('text', {
+				x: '27', y: (pillH * 0.69).toFixed(1), 'font-size': String(cfg.fontNode), 'class': 'h5fan-legend-label'
+			}, [ text ]));
+			scene.appendChild(g);
+			legendX += w + 7;
+		});
+
+		var legendBottom = legendY + pillH + 8;
+		if (cfg.h < legendBottom) {
+			cfg.h = legendBottom;
+			svg.setAttribute('viewBox', '0 0 ' + cfg.w + ' ' + cfg.h);
 		}
 
-		if (known(data.floorPercent) && data.floorPercent > 0) {
-			floorLine.setAttribute('y1', yFor(data.floorPercent));
-			floorLine.setAttribute('y2', yFor(data.floorPercent));
-			floorPill.setAttribute('y', (yFor(data.floorPercent) + 6).toFixed(2));
-			floorLabel.setAttribute('y', (yFor(data.floorPercent) + 18.5).toFixed(2));
-			floorLabel.textContent = _('Floor %d%%').format(data.floorPercent);
-			show(floorLine, true);
-			show(floorPill, true);
-			show(floorLabel, true);
+		hoverLine = svgEl('line', { y1: String(cfg.top), y2: String(cfg.bottom), 'class': 'h5fan-hover-line' });
+		hoverDot = svgEl('circle', { r: '5.5', 'class': 'h5fan-hover-dot' });
+		hoverBox = svgEl('rect', { height: '26', rx: '13', 'class': 'h5fan-hover-box' });
+		hoverText = svgEl('text', { y: '17.5', 'text-anchor': 'middle', 'class': 'h5fan-hover-text', 'font-size': String(cfg.fontNode) });
+		hoverGroup = svgEl('g', { 'class': 'h5fan-hover-g', display: 'none' }, [ hoverLine, hoverBox, hoverText, hoverDot ]);
+		scene.appendChild(hoverGroup);
+
+		var hit = svgEl('rect', {
+			x: String(cfg.left), y: String(cfg.top), width: String(cfg.right - cfg.left), height: String(cfg.bottom - cfg.top),
+			fill: 'transparent', 'pointer-events': 'all', 'class': 'h5fan-hitarea'
+		});
+		hit.addEventListener('pointermove', function(ev) { onPoint(ev.clientX); });
+		hit.addEventListener('pointerleave', onLeave);
+		hit.addEventListener('touchstart', function(ev) {
+			if (ev.touches && ev.touches.length)
+				onPoint(ev.touches[0].clientX);
+		}, { passive: true });
+		hit.addEventListener('touchmove', function(ev) {
+			if (ev.touches && ev.touches.length)
+				onPoint(ev.touches[0].clientX);
+		}, { passive: true });
+		hit.addEventListener('touchend', onLeave, { passive: true });
+		scene.appendChild(hit);
+
+		hoverActive = false;
+	}
+
+	function paintScene(data) {
+		var state = data || {};
+		var points = Array.isArray(state.points) ? state.points : parseCurve(state.spec || '').points;
+		lastPoints = points;
+		var hasCurve = !state.error && points.length >= 2;
+		var floor = known(state.floorPercent) ? clamp(Number(state.floorPercent), 0, 100) : null;
+		var target = known(state.targetPercent) ? clamp(Number(state.targetPercent), 0, 100) : null;
+
+		refs.message.textContent = state.error || (points.length < 2 ? _('No curve points') : '');
+		show(refs.message, !hasCurve);
+		refs.curve.setAttribute('opacity', hasCurve ? '1' : '0.25');
+		refs.area.setAttribute('opacity', hasCurve ? '1' : '0');
+
+		clear(refs.nodes);
+
+		if (hasCurve) {
+			var path = '', i;
+			for (i = 20; i <= 110; i++)
+				path += '%s%s %s'.format(i === 20 ? 'M' : 'L', xFor(i).toFixed(2), yFor(curvePercentAt(points, i)).toFixed(2));
+
+			refs.curve.setAttribute('d', path);
+			refs.area.setAttribute('d', '%s L%s %s L%s %s Z'.format(
+				path, cfg.right.toFixed(1), cfg.bottom.toFixed(1), cfg.left.toFixed(1), cfg.bottom.toFixed(1)));
+
+
 		} else {
-			show(floorLine, false);
-			show(floorPill, false);
-			show(floorLabel, false);
+			refs.curve.setAttribute('d', '');
+			refs.area.setAttribute('d', '');
 		}
 
-		if (data.control && known(data.control.temp_c)) {
-			var at = curvePercentAt(points, data.control.temp_c);
-			var cursorX = xFor(data.control.temp_c);
-			cursor.setAttribute('x1', cursorX);
-			cursor.setAttribute('x2', cursorX);
-			show(cursor, true);
-			marker.setAttribute('cx', cursorX);
-			marker.setAttribute('cy', yFor(at));
-			markerPulse.setAttribute('cx', cursorX);
-			markerPulse.setAttribute('cy', yFor(at));
-			show(marker, true);
-			show(markerPulse, true);
-			tooltip.setAttribute('transform', 'translate(%s, %s)'.format(
-				clamp(cursorX, left + 56, right - 56).toFixed(2), (top - 38).toFixed(2)));
-			tooltipText.textContent = '%d °C · %d%%'.format(data.control.temp_c, at);
-			show(tooltip, true);
-			svg.setAttribute('aria-label', _('%1$s at %2$s gives %3$d%% output').format(
-				data.control.sensor_label || _('control temperature'),
-				formatTemp(data.control.temp_c), at));
+		if (floor !== null && floor > 0) {
+			refs.floor.setAttribute('x1', String(cfg.left));
+			refs.floor.setAttribute('x2', String(cfg.right));
+			refs.floor.setAttribute('y1', yFor(floor).toFixed(1));
+			refs.floor.setAttribute('y2', yFor(floor).toFixed(1));
+			show(refs.floor, true);
 		} else {
-			show(cursor, false);
-			show(marker, false);
-			show(markerPulse, false);
-			show(tooltip, false);
-			svg.setAttribute('aria-label', _('Fan curve'));
+			show(refs.floor, false);
+		}
+
+		if (target !== null) {
+			refs.target.setAttribute('x1', String(cfg.left));
+			refs.target.setAttribute('x2', String(cfg.right));
+			refs.target.setAttribute('y1', yFor(target).toFixed(1));
+			refs.target.setAttribute('y2', yFor(target).toFixed(1));
+			show(refs.target, true);
+		} else {
+			show(refs.target, false);
+		}
+
+		clear(refs.floorLabel);
+		clear(refs.targetLabel);
+
+		var targetBox = null, floorBox = null;
+		if (target !== null && hasCurve) {
+			var targetText = _('Target %d%%').format(Math.round(target));
+			var tw = textWidth(targetText, cfg.fontNode) + 18;
+			var tx = cfg.right - tw - 6;
+			var ty = clamp(yFor(target) - 25, cfg.top + 2, cfg.bottom - 22);
+			targetBox = { x: tx, y: ty, w: tw, h: 20 };
+			refs.targetLabel.appendChild(makePill(tx, ty, tw, 20, targetText, 'target'));
+			show(refs.targetLabel, true);
+		} else {
+			show(refs.targetLabel, false);
+		}
+
+		if (floor !== null && floor > 0 && hasCurve) {
+			var floorText = _('Floor %d%%').format(Math.round(floor));
+			var fw = textWidth(floorText, cfg.fontNode) + 18;
+			var fx = cfg.left + 6;
+			var fy = clamp(yFor(floor) + 6, cfg.top + 2, cfg.bottom - 22);
+			if (targetBox && fx < targetBox.x + targetBox.w + 4 && fy < targetBox.y + targetBox.h + 4 && fy + 20 > targetBox.y - 4)
+				fy = targetBox.y + targetBox.h + 5 <= cfg.bottom - 20 ? targetBox.y + targetBox.h + 5 : Math.max(cfg.top + 2, targetBox.y - 24);
+			floorBox = { x: fx, y: fy, w: fw, h: 20 };
+			refs.floorLabel.appendChild(makePill(fx, fy, fw, 20, floorText, 'floor'));
+			show(refs.floorLabel, true);
+		} else {
+			show(refs.floorLabel, false);
+		}
+
+		if (state.control && known(state.control.temp_c) && hasCurve) {
+			var rawTemp = Number(state.control.temp_c);
+			var clampedTemp = clamp(rawTemp, 20, 110);
+			var at = curvePercentAt(points, rawTemp);
+			var mx = xFor(clampedTemp), my = yFor(at);
+			refs.cursor.setAttribute('x1', mx.toFixed(1));
+			refs.cursor.setAttribute('x2', mx.toFixed(1));
+			refs.cursor.setAttribute('y1', String(cfg.top));
+			refs.cursor.setAttribute('y2', String(cfg.bottom));
+			refs.marker.setAttribute('cx', mx.toFixed(1));
+			refs.marker.setAttribute('cy', my.toFixed(1));
+			refs.markerCore.setAttribute('cx', mx.toFixed(1));
+			refs.markerCore.setAttribute('cy', my.toFixed(1));
+			show(refs.cursor, true);
+			show(refs.marker, true);
+			show(refs.markerCore, true);
+
+			var tipText = '%d °C · %d%%'.format(Math.round(rawTemp), Math.round(at));
+			var tipW = Math.max(108, textWidth(tipText, 12.5) + 26);
+			var tipX = clamp(mx - tipW / 2, cfg.left, cfg.right - tipW);
+			refs.tooltipBox.setAttribute('x', tipX.toFixed(1));
+			refs.tooltipBox.setAttribute('y', String(cfg.top - 36));
+			refs.tooltipBox.setAttribute('width', tipW.toFixed(1));
+			refs.tooltipText.setAttribute('x', (tipX + tipW / 2).toFixed(1));
+			refs.tooltipText.textContent = tipText;
+			show(refs.tooltip, !hoverActive);
+		} else {
+			show(refs.cursor, false);
+			show(refs.marker, false);
+			show(refs.markerCore, false);
+			show(refs.tooltip, false);
+		}
+
+		function drawNodeLabels() {
+			if (!hasCurve) return;
+			var placedBoxes = [];
+			if (targetBox) placedBoxes.push(targetBox);
+			if (floorBox) placedBoxes.push(floorBox);
+			var staticBoxCount = placedBoxes.length;
+
+			points.forEach(function(point) {
+				var x = xFor(point.temp), y = yFor(point.percent);
+				var text = '%d°:%d%%'.format(point.temp, point.percent);
+				var w = textWidth(text, cfg.fontNode) + 14;
+				var boxH = 20;
+				var offsets = [
+					{ above: true, dy: -30 },
+					{ above: false, dy: 12 },
+					{ above: true, dy: -54 },
+					{ above: false, dy: 36 }
+				];
+				var shifts = [0, 22, -22, 44, -44];
+				var best = null, bestCost = Infinity;
+
+				offsets.forEach(function(cand) {
+					shifts.forEach(function(dx) {
+						var bx = clamp(x - w / 2 + dx, cfg.left, cfg.right - w);
+						var by = clamp(y + cand.dy, cfg.top + 2, cfg.bottom - boxH - 2);
+						var cost = Math.abs(dx) * 0.4 + Math.abs(cand.dy + 30) * 0.05;
+						placedBoxes.forEach(function(b, bi) {
+							var ox = Math.min(bx + w, b.x + b.w) - Math.max(bx, b.x);
+							var oy = Math.min(by + boxH, b.y + (b.h || boxH)) - Math.max(by, b.y);
+							if (ox > -4 && oy > -4) {
+								var a = (ox + 4) * (oy + 4);
+								cost += (bi < staticBoxCount ? a * 1000 + 10000 : a);
+							}
+						});
+						if (cost < bestCost) {
+							bestCost = cost;
+							best = { x: bx, y: by, w: w, h: boxH, above: cand.above };
+						}
+					});
+				});
+
+				placedBoxes.push(best);
+				var lineTop = best.y + boxH <= y ? best.y + boxH : best.y;
+				refs.nodes.appendChild(svgEl('g', {}, [
+					svgEl('line', {
+						x1: x.toFixed(1), y1: lineTop.toFixed(1),
+						x2: x.toFixed(1), y2: y.toFixed(1), 'class': 'h5fan-node-leader'
+					}),
+					svgEl('rect', { x: best.x.toFixed(1), y: best.y.toFixed(1), width: best.w.toFixed(1), height: String(boxH), rx: '10', 'class': 'h5fan-node-pill' }),
+					svgEl('text', {
+						x: (best.x + best.w / 2).toFixed(1), y: (best.y + 14.2).toFixed(1), 'text-anchor': 'middle',
+						'class': 'h5fan-node-label', 'font-size': String(cfg.fontNode)
+					}, [ text ]),
+					svgEl('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: '5.2', 'class': 'h5fan-point-dot' })
+				]));
+			});
+
+		}
+
+		drawNodeLabels();
+	}
+
+	svg.h5update = function(data) {
+		lastData = data || {};
+		var mode = currentMode();
+		if (mode !== cfg.mode) {
+			cfg = Object.assign({}, mode === 'narrow' ? NARROW : WIDE);
+			buildScene();
+		}
+		paintScene(lastData);
+	};
+
+	if (typeof window !== 'undefined' && window.addEventListener) {
+		window.addEventListener('resize', function() {
+			var mode = currentMode();
+			if (mode !== cfg.mode) {
+				cfg = Object.assign({}, mode === 'narrow' ? NARROW : WIDE);
+				buildScene();
+			}
+		});
+	}
+
+	buildScene();
+	return svg;
+}
+
+/* Compact live PWM bar with requested / target / applied markers. */
+function mountPwmStrip() {
+	var LEFT = 14, WIDTH = 492;
+	var appliedBar = svgEl('rect', { x: LEFT, y: '23', width: '0', height: '18', rx: '6', 'class': 'h5fan-strip-fill' });
+	var targetLine = svgEl('line', { y1: '16', y2: '47', 'class': 'h5fan-strip-target' });
+	var requestedLine = svgEl('line', { y1: '19', y2: '44', 'class': 'h5fan-strip-requested' });
+	var floorLine = svgEl('line', { y1: '13', y2: '51', 'class': 'h5fan-strip-floor' });
+	var valueText = svgEl('text', { x: '506', y: '15', 'text-anchor': 'end', 'class': 'h5fan-strip-value' }, [ '—' ]);
+
+	function markerX(pct) { return LEFT + WIDTH * clamp(pct, 0, 100) / 100; }
+
+	var svg = svgEl('svg', { viewBox: '0 0 520 66', 'class': 'h5fan-pwmstrip', role: 'img' }, [
+		svgEl('text', { x: String(LEFT), y: '14', 'class': 'h5fan-strip-label' }, [ _('Requested · Target · Applied · Floor') ]),
+		svgEl('text', { x: String(LEFT), y: '61', 'class': 'h5fan-strip-label' }, [ '0%' ]),
+		svgEl('text', { x: String(LEFT + WIDTH), y: '61', 'text-anchor': 'end', 'class': 'h5fan-strip-label' }, [ '100%' ]),
+		svgEl('rect', { x: String(LEFT), y: '23', width: String(WIDTH), height: '18', rx: '6', 'class': 'h5fan-bar-track' }),
+		appliedBar,
+		floorLine,
+		requestedLine,
+		targetLine,
+		valueText
+	]);
+
+		svg.h5update = function(live) {
+		var state = live || {};
+		var applied = num(state.applied_pwm), target = num(state.target_pwm), requested = num(state.requested_pwm), floor = num(state.floor_pwm);
+		if (applied !== null) {
+			var pct = percentOfPwm(applied), w = WIDTH * pct / 100;
+			appliedBar.setAttribute('width', w.toFixed(1));
+			appliedBar.style.width = w.toFixed(1) + 'px';
+			valueText.textContent = pct + '%';
+		} else {
+			appliedBar.setAttribute('width', '0');
+			appliedBar.style.width = '0px';
+			valueText.textContent = '—';
+		}
+		show(targetLine, target !== null);
+		if (target !== null) {
+			targetLine.setAttribute('x1', markerX(percentOfPwm(target)).toFixed(1));
+			targetLine.setAttribute('x2', markerX(percentOfPwm(target)).toFixed(1));
+		}
+		show(requestedLine, requested !== null);
+		if (requested !== null) {
+			requestedLine.setAttribute('x1', markerX(percentOfPwm(requested)).toFixed(1));
+			requestedLine.setAttribute('x2', markerX(percentOfPwm(requested)).toFixed(1));
+		}
+		show(floorLine, floor !== null);
+		if (floor !== null) {
+			floorLine.setAttribute('x1', markerX(percentOfPwm(floor)).toFixed(1));
+			floorLine.setAttribute('x2', markerX(percentOfPwm(floor)).toFixed(1));
+		}
+	};
+
+	svg.h5update(null);
+	return svg;
+}
+
+/* Thermal trip-point scale from firmware against live CPU and control temps. */
+function mountTripScale() {
+	var LEFT = 20, WIDTH = 520, TMIN = 20, TMAX = 120;
+	function pos(temp) { return LEFT + WIDTH * clamp((temp - TMIN) / (TMAX - TMIN), 0, 1); }
+
+	var tripsLayer = svgEl('g', {});
+	var cpuLine = svgEl('line', { y1: '22', y2: '44', 'class': 'h5fan-trip-cpu-line' });
+	var cpuDot = svgEl('circle', { cy: '36', r: '5', 'class': 'h5fan-trip-cpu-dot' });
+	var cpuText = svgEl('text', { y: '14', 'text-anchor': 'middle', 'class': 'h5fan-trip-cpu-text' }, [ 'CPU' ]);
+	var cpuMarker = svgEl('g', { display: 'none' }, [ cpuLine, cpuDot, cpuText ]);
+
+	var ctrlLine = svgEl('line', { y1: '44', y2: '54', 'class': 'h5fan-trip-ctrl-line' });
+	var ctrlDot = svgEl('circle', { cy: '36', r: '4.5', 'class': 'h5fan-trip-ctrl-dot' });
+	var ctrlMarker = svgEl('g', { display: 'none' }, [ ctrlLine, ctrlDot ]);
+
+	var svg = svgEl('svg', { viewBox: '0 0 560 112', 'class': 'h5fan-tripscale', role: 'img' }, [
+		svgEl('defs', {}, [
+			svgEl('linearGradient', { id: 'h5fan-trip-grad', x1: '0', y1: '0', x2: '1', y2: '0' }, [
+				svgEl('stop', { offset: '0%', 'stop-color': '#38bdf8' }),
+				svgEl('stop', { offset: '55%', 'stop-color': '#10b981' }),
+				svgEl('stop', { offset: '80%', 'stop-color': '#f59e0b' }),
+				svgEl('stop', { offset: '100%', 'stop-color': '#ef4444' })
+			])
+		]),
+		svgEl('rect', { x: String(LEFT), y: '29', width: String(WIDTH), height: '14', rx: '7', fill: 'url(#h5fan-trip-grad)', opacity: '0.82' }),
+		tripsLayer,
+		cpuMarker,
+		ctrlMarker,
+		svgEl('text', { x: String(LEFT), y: '107', 'class': 'h5fan-strip-label' }, [ TMIN + '°C' ]),
+		svgEl('text', { x: String(LEFT + WIDTH), y: '107', 'text-anchor': 'end', 'class': 'h5fan-strip-label' }, [ TMAX + '°C' ])
+	]);
+
+	svg.h5update = function(protections, cpuTemp, controlTemp) {
+		var state = protections || {};
+		clear(tripsLayer);
+		var trips = Array.isArray(state.trips) ? state.trips : [];
+		var boxes = [];
+
+		trips.forEach(function(trip) {
+			if (!known(trip.temp_c))
+				return;
+			var temp = Number(trip.temp_c), x = pos(temp);
+			var label = fitText((trip.name || _('Trip')) + ' ' + Math.round(temp) + '°', 96, 10);
+			var w = textWidth(label, 10) + 12;
+			var tx = clamp(x - w / 2, LEFT, LEFT + WIDTH - w);
+			var by = 66;
+
+			for (var attempt = 0; attempt < 3; attempt++) {
+				var hit = boxes.some(function(b) { return tx < b.x + b.w + 4 && tx + w + 4 > b.x && by === b.y; });
+				if (!hit)
+					break;
+				by = by === 66 ? 84 : (by === 84 ? 48 : 66);
+			}
+			boxes.push({ x: tx, y: by, w: w });
+			if (by < 60) {
+				tripsLayer.appendChild(svgEl('line', { x1: x.toFixed(1), y1: String(by + 16), x2: x.toFixed(1), y2: '29', 'class': 'h5fan-trip-tick' }));
+			} else {
+				tripsLayer.appendChild(svgEl('line', { x1: x.toFixed(1), y1: '43', x2: x.toFixed(1), y2: String(by), 'class': 'h5fan-trip-tick' }));
+			}
+			tripsLayer.appendChild(svgEl('rect', { x: tx.toFixed(1), y: String(by), width: w.toFixed(1), height: '16', rx: '8', 'class': 'h5fan-node-pill' }));
+			tripsLayer.appendChild(svgEl('text', {
+				x: (tx + w / 2).toFixed(1), y: String(by + 11.5),
+				'text-anchor': 'middle', 'font-size': '9.5', 'class': 'h5fan-strip-label'
+			}, [ label ]));
+		});
+
+		if (known(cpuTemp) && Number(cpuTemp) >= TMIN && Number(cpuTemp) <= TMAX) {
+			var cx = pos(Number(cpuTemp)).toFixed(1);
+			cpuLine.setAttribute('x1', cx);
+			cpuLine.setAttribute('x2', cx);
+			cpuDot.setAttribute('cx', cx);
+			cpuText.setAttribute('x', cx);
+			show(cpuMarker, true);
+		} else {
+			show(cpuMarker, false);
+		}
+
+		if (known(controlTemp) && Number(controlTemp) >= TMIN && Number(controlTemp) <= TMAX) {
+			var kx = pos(Number(controlTemp)).toFixed(1);
+			ctrlLine.setAttribute('x1', kx);
+			ctrlLine.setAttribute('x2', kx);
+			ctrlDot.setAttribute('cx', kx);
+			show(ctrlMarker, true);
+		} else {
+			show(ctrlMarker, false);
 		}
 	};
 
@@ -851,7 +1556,7 @@ function mountCurveChart() {
 }
 
 function stateName(state) {
-	if (state === 'ok')
+	if (state === 'ok' || state === 'valid')
 		return 'Valid';
 
 	if (state === 'stale')
@@ -1024,216 +1729,330 @@ return view.extend({
 
 	/* ------------------------------------------------------------- styling */
 
-	styleNode: function() {
-		/*
-		 * The root pins its own stacking context on purpose: a wide card that
-		 * filtered or transformed would create a layer above the theme's sticky
-		 * header and hide the navigation. Nothing here uses backdrop-filter.
-		 */
+styleNode: function() {
 		return E('style', { 'type': 'text/css' }, [ [
-			'.h5fan{position:relative;z-index:0;isolation:isolate;display:block;width:100%;',
-			'--h5fan-green:#2ea97a;--h5fan-blue:#3f8ad6;--h5fan-amber:#d9963f;--h5fan-red:#d65b5b;',
-			'--h5fan-line:rgba(127,127,127,.22);color:var(--text-color-high,#222)}',
-			'.h5fan *,.h5fan *:*{box-sizing:border-box}',
-			'.h5fan-card,.h5fan-panel,.h5fan-kv,.h5fan-node,.h5fan-banner,.h5fan-tabs{border:1px solid var(--h5fan-line);border-radius:12px;background:var(--background-color-high,#fff)}',
-			'.h5fan-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}',
-			'.h5fan-head h2{margin:0;font-size:20px;line-height:1.25}',
-			'.h5fan-head-sub{margin:0;font-size:12.5px;color:var(--text-color-medium,#666);flex:1 1 100%}',
-			'.h5fan-health{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(46,169,122,.12);color:var(--h5fan-green)}',
-			'.h5fan-health:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}',
-			'.h5fan-health.is-warn{background:rgba(217,150,63,.15);color:var(--h5fan-amber)}',
-			'.h5fan-health.is-fail{background:rgba(214,91,91,.15);color:var(--h5fan-red)}',
-			'.h5fan-banner{display:none;margin:0 0 12px;padding:11px 13px;font-size:12.5px;line-height:1.5;color:var(--h5fan-red);background:rgba(214,91,91,.08);border-left:3px solid var(--h5fan-red)}',
-			'.h5fan-banner.is-shown{display:block}',
-			'.h5fan-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;padding:5px}',
-			'.h5fan-tab{position:relative;appearance:none;border:0;border-radius:9px;padding:8px 14px;font-size:13.5px;font-weight:600;color:var(--text-color-medium,#555);background:transparent;cursor:pointer;white-space:nowrap}',
-			'.h5fan-tab:hover{background:rgba(127,127,127,.1);color:var(--text-color-high,#222)}',
-			'.h5fan-tab[aria-selected="true"]{background:var(--h5fan-green);color:#fff}',
-			'.h5fan-tab:focus-visible{outline:2px solid var(--h5fan-blue);outline-offset:2px}',
-			'.h5fan-tab[data-dirty="1"]:after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--h5fan-amber)}',
-			'.h5fan-pane{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;align-items:stretch;margin:0 0 14px}',
+			'.h5fan{position:relative;z-index:0;isolation:isolate;display:block;width:100%;max-width:100%;--h5fan-green:#10b981;--h5fan-blue:#0ea5e9;--h5fan-amber:#f59e0b;--h5fan-orange:#f97316;--h5fan-red:#ef4444;--h5fan-line:rgba(127,127,127,.17);color:var(--text-color-high,#1e293b);font-size:13px;line-height:1.45}',
+			'.h5fan *,.h5fan *{box-sizing:border-box}',
+			'.h5fan [hidden]{display:none!important}',
+			'.h5fan button:focus-visible,.h5fan input:focus-visible,.h5fan select:focus-visible{outline:2px solid rgba(14,165,233,.6);outline-offset:2px}',
+			'.h5fan-icon{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-0.2em}',
+
+			/* Hero header */
+			'.h5fan-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 16px;margin:0 0 12px;padding:15px 18px;border-radius:16px;border:1px solid rgba(127,127,127,.16);background:linear-gradient(135deg,rgba(14,165,233,.1),rgba(16,185,129,.06) 65%,rgba(127,127,127,.02));background-color:var(--background-color-high,#fff)}',
+			'.h5fan-head-main{display:flex;align-items:center;gap:13px;min-width:0}',
+			'.h5fan-head-badge{width:48px;height:48px;flex:none;border-radius:14px;padding:5px;background:var(--background-color-high,#fff);border:1px solid rgba(14,165,233,.24);box-shadow:0 3px 12px rgba(14,165,233,.14)}',
+			'.h5fan-logo-svg{display:block;width:100%;height:100%}',
+			'.h5fan-mini-rotor{transform-origin:0 0;animation:h5fan-hero-spin 8s linear infinite}',
+			'.h5fan-logo-hub{fill:var(--background-color-high,#fff)}',
+			'.h5fan-raw-wrap{margin-top:10px}',
+			'.h5fan-raw-input{width:100%;box-sizing:border-box;min-height:36px;border-radius:9px;font-size:13px;padding:5px 10px;border:1px solid rgba(127,127,127,.24);background:var(--background-color-high,#fff);color:var(--text-color-high)}',
+			'.h5fan-stop-surface{fill:var(--background-color-high,#fff)}',
+			'.h5fan-grad-surface{stop-color:var(--background-color-high,#ffffff)}',
+			'.h5fan-grad-tint{stop-color:var(--background-color-low,#eef4fa)}',
+			'.h5fan-grad-tunnel-in{stop-color:#f0f9ff;stop-opacity:.55}',
+			'.h5fan-grad-tunnel-out{stop-color:var(--background-color-low,#eef4fa)}',
+			'.h5fan-grad-hub-in{stop-color:var(--background-color-high,#ffffff)}',
+			'.h5fan-grad-hub-out{stop-color:var(--background-color-low,#dbeafe)}',
+			'@keyframes h5fan-hero-spin{to{transform:rotate(360deg)}}',
+			'.h5fan-head-titles{min-width:0}',
+			'.h5fan-head h2{margin:0;font-size:19px;line-height:1.25;font-weight:700;color:var(--text-color-high,#0f172a)}',
+			'.h5fan-head-sub{margin:3px 0 0;font-size:12px;color:var(--text-color-medium,#64748b)}',
+			'.h5fan-head-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}',
+			'.h5fan-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:8px;font-size:11.5px;line-height:1.5;background:rgba(127,127,127,.1);color:var(--text-color-medium,#475569)}',
+			'.h5fan-head-side{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}',
+			'.h5fan-health-pill{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid rgba(16,185,129,.3);background:var(--background-color-high,#fff);color:var(--text-color-high)}',
+			'.h5fan-health-pill .h5fan-icon{color:#10b981}',
+			'.h5fan-health-pill.is-warn{border-color:rgba(245,158,11,.45)}.h5fan-health-pill.is-warn .h5fan-icon{color:#f59e0b}',
+			'.h5fan-health-pill.is-fail{border-color:rgba(239,68,68,.45)}.h5fan-health-pill.is-fail .h5fan-icon{color:#ef4444}',
+			'.h5fan-head-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 11px;border-radius:10px;border:1px solid rgba(127,127,127,.22);background:var(--background-color-high,#fff);color:var(--text-color-medium);font-size:12px;cursor:pointer}',
+
+			/* Banner and tabs */
+			'.h5fan-banner{display:none;align-items:flex-start;gap:9px;margin:0 0 12px;padding:11px 14px;border-radius:12px;border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.08);color:var(--text-color-high);font-size:12.5px;line-height:1.5}',
+			'.h5fan-banner.is-shown{display:flex}',
+			'.h5fan-banner.is-warn{border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.09)}',
+			'.h5fan-banner .h5fan-icon{color:#ef4444;width:18px;height:18px;margin-top:1px}',
+			'.h5fan-banner.is-warn .h5fan-icon{color:#f59e0b}',
+			'.h5fan-banner-body{flex:1;min-width:0;overflow-wrap:anywhere}',
+			'.h5fan-tabs{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0 0 14px;padding:5px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:13px;border:1px solid var(--h5fan-line);background:var(--background-color-high,#fff)}',
+			'.h5fan-tabs::-webkit-scrollbar{display:none}',
+			'.h5fan-tab{position:relative;appearance:none;border:0;border-radius:9px;padding:8px 13px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12.5px;font-weight:550;color:var(--text-color-medium,#64748b);background:transparent;cursor:pointer;white-space:nowrap;flex:0 0 auto;transition:background .2s,color .2s}',
+			'.h5fan-tab .h5fan-icon{width:15px;height:15px}',
+			'.h5fan-tab:hover{background:rgba(14,165,233,.08);color:var(--text-color-high)}',
+			'.h5fan-tab[aria-selected="true"]{background:rgba(14,165,233,.12);color:var(--text-color-high);box-shadow:inset 0 0 0 1px rgba(14,165,233,.3);font-weight:650}',
+			'.h5fan-tab[aria-selected="true"] .h5fan-icon{color:#0284c7}',
+			'.h5fan-tab-dot{width:7px;height:7px;fill:#f59e0b;display:none;flex:none}',
+			'.h5fan-tab[data-dirty="1"] .h5fan-tab-dot{display:inline-block}',
+
+			/* 12-column layout */
+			'.h5fan-panes{display:block;min-width:0}',
+			'.h5fan-pane{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;align-items:stretch;margin:0 0 14px;min-width:0}',
 			'.h5fan-pane[hidden]{display:none}',
-			'.h5fan-panel{padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}',
-			'.h5fan-panel h3,.h5fan-panel h4{margin:0;font-size:14px;font-weight:650}',
-			'.h5fan-panel-sub{margin:-6px 0 0;font-size:11.5px;line-height:1.5;color:var(--text-color-medium,#666)}',
-			'.h5fan-span12{grid-column:span 12}.h5fan-span8{grid-column:span 8}.h5fan-span7{grid-column:span 7}',
-			'.h5fan-span6{grid-column:span 6}.h5fan-span5{grid-column:span 5}.h5fan-span4{grid-column:span 4}',
-			'.h5fan-span3{grid-column:span 3}',
-			'@media(max-width:1000px){.h5fan-span8,.h5fan-span7,.h5fan-span6,.h5fan-span5,.h5fan-span4,.h5fan-span3{grid-column:span 12}}',
-			'@media(max-width:640px){.h5fan-pane{gap:10px}.h5fan-head h2{font-size:18px}}',
-			'.h5fan-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:10px}',
-			'.h5fan-stats-capped{grid-template-columns:repeat(auto-fit,minmax(150px,280px))}',
-			'.h5fan-panel > .h5fan-stats:last-child{flex:1 1 auto;min-height:0}',
-			'.h5fan-kv{padding:11px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}',
-			'.h5fan-kv-label{font-size:11.5px;color:var(--text-color-medium,#666)}',
-			'.h5fan-kv-value{font-size:19px;font-weight:650;word-break:break-word}',
-			'.h5fan-kv-value.is-warn{color:var(--h5fan-amber)}.h5fan-kv-value.is-fail{color:var(--h5fan-red)}',
-			'.h5fan-kv-hint{font-size:11px;color:var(--text-color-low,#888);word-break:break-word}',
-			'.h5fan-badges{display:flex;flex-wrap:wrap;gap:7px}',
-			'.h5fan-badge{padding:4px 9px;border-radius:8px;font-size:11.5px;background:rgba(63,138,214,.12);color:var(--h5fan-blue);white-space:nowrap}',
-			'.h5fan-badge.is-warn{background:rgba(217,150,63,.15);color:var(--h5fan-amber)}',
-			'.h5fan-badge.is-fail{background:rgba(214,91,91,.15);color:var(--h5fan-red)}',
-			'.h5fan-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:rgba(127,127,127,.13)}',
-			'.h5fan-tag.is-ok{background:rgba(46,169,122,.14);color:var(--h5fan-green)}',
-			'.h5fan-tag.is-warn{background:rgba(217,150,63,.16);color:var(--h5fan-amber)}',
-			'.h5fan-tag.is-fail{background:rgba(214,91,91,.16);color:var(--h5fan-red)}',
-			'.h5fan-rows{display:flex;flex-direction:column;gap:7px;margin:0}',
-			'.h5fan-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;font-size:12.5px;padding-bottom:6px;border-bottom:1px dashed rgba(127,127,127,.18)}',
-			'.h5fan-row:last-child{border-bottom:0;padding-bottom:0}',
-			'.h5fan-row-key{flex:1 1 42%;min-width:0;color:var(--text-color-medium,#666);word-break:break-word}',
-			'.h5fan-row-val{flex:1 1 50%;min-width:0;text-align:right;font-weight:600;word-break:break-word}',
-			'.h5fan-row-val.is-ok{color:var(--h5fan-green)}.h5fan-row-val.is-warn{color:var(--h5fan-amber)}.h5fan-row-val.is-fail{color:var(--h5fan-red)}',
-			'.h5fan-note{padding:10px 12px;font-size:12px;line-height:1.55;color:var(--text-color-medium,#555);background:rgba(63,138,214,.07);border-left:3px solid var(--h5fan-blue);border-radius:8px;margin:0}',
-			'.h5fan-note.is-warn{background:rgba(217,150,63,.1);border-left-color:var(--h5fan-amber)}',
-			'.h5fan-note.is-fail{background:rgba(214,91,91,.1);border-left-color:var(--h5fan-red)}',
-			'.h5fan-tablewrap{overflow-x:auto}',
-			'.h5fan-events-wrap{max-height:320px;overflow-y:auto}',
-			'.h5fan-table{width:100%;border-collapse:collapse;font-size:12.5px}',
-			'.h5fan-table th,.h5fan-table td{padding:7px 8px;text-align:left;border-bottom:1px solid rgba(127,127,127,.15);vertical-align:top;word-break:break-word}',
-			'.h5fan-table th{font-weight:650;color:var(--text-color-medium,#666);white-space:nowrap}',
-			'.h5fan-table tr:last-child td{border-bottom:0}',
-			'.h5fan-fan{display:block;width:100%;max-width:250px;height:auto;margin:0 auto}',
-			'.h5fan-fan-panel{justify-content:center}',
-			'.h5fan-rotor{transform-origin:210px 195px;animation:h5fan-spin 2.8s linear infinite}',
-			'.h5fan-airflow{transform-origin:210px 195px;animation:h5fan-spin-rev 6s linear infinite}',
-			'.h5fan-dot{animation:h5fan-pulse 2s ease-in-out infinite}',
-			'.h5fan-progress-value{stroke:url(#h5fan-progress-grad)}',
-			'.h5fan-fan.is-fault .h5fan-progress-value{stroke:var(--h5fan-red)}',
-			'.h5fan-fan.is-stopped .h5fan-rotor,.h5fan-fan.is-unknown .h5fan-rotor{animation-play-state:paused;opacity:.55;filter:grayscale(.85)}',
-			'.h5fan-fan.is-fault .h5fan-rotor{animation:h5fan-wobble 1.1s ease-in-out infinite}',
-			'.h5fan-capsule-label{font-size:15px;fill:var(--text-color-medium,#64748b)}',
-			'.h5fan-capsule-value{font-size:17px;font-weight:700;fill:var(--text-color-high,#0f172a)}',
-			'@keyframes h5fan-spin{to{transform:rotate(360deg)}}',
-			'@keyframes h5fan-spin-rev{to{transform:rotate(-360deg)}}',
-			'@keyframes h5fan-pulse{0%,100%{opacity:1}50%{opacity:.45}}',
-			'@keyframes h5fan-wobble{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}',
-			'@media (prefers-reduced-motion:reduce){.h5fan .h5fan-rotor,.h5fan .h5fan-airflow,.h5fan .h5fan-dot{animation:none!important}}',
-			'.h5fan-gauge{display:block;width:100%;max-width:132px;height:auto;margin:0 auto}',
-			'.h5fan-gauge-track{fill:none;stroke:rgba(127,127,127,.15);stroke-width:11}',
-			'.h5fan-gauge-value{fill:none;stroke:var(--h5fan-blue);stroke-width:11;stroke-linecap:round}',
-			'.h5fan-gauge-value.is-ok{stroke:var(--h5fan-green)}.h5fan-gauge-value.is-warn{stroke:var(--h5fan-amber)}.h5fan-gauge-value.is-fail{stroke:var(--h5fan-red)}',
-			'.h5fan-gauge-num{font-size:24px;font-weight:700;fill:var(--text-color-high,#222)}',
-			'.h5fan-gauge-unit{font-size:10px;fill:var(--text-color-medium,#666)}',
-			'.h5fan-chart{display:block;width:100%;height:auto}',
-			'.h5fan-plot-bg{fill:#f8fafc;opacity:.6}',
-			'.h5fan-grid-line{stroke:#e2e8f0;stroke-width:1}',
-			'.h5fan-grid-line.is-dashed{stroke-dasharray:4 4}',
-			'.h5fan-grid-line.is-faint{stroke:#f1f5f9}',
-			'.h5fan-grid-line.is-edge{stroke:#cbd5e1;stroke-width:1.5}',
-			'.h5fan-axis-line{stroke:#cbd5e1;stroke-width:1.5}',
-			'.h5fan-tick{font-size:12.5px;font-weight:500;fill:#64748b}',
-			'.h5fan-axis-name{font-size:13px;fill:#64748b}',
-			'.h5fan-line-pill.is-floor{fill:#fef2f2;opacity:.9}',
-			'.h5fan-line-pill.is-target{fill:#eff6ff;opacity:.9}',
-			'.h5fan-line-pill-text{font-size:10.5px;font-weight:600}',
-			'.h5fan-line-pill-text.is-floor{fill:#dc2626}',
-			'.h5fan-line-pill-text.is-target{fill:#2563eb}',
-			'.h5fan-node-pill{fill:#ffffff;stroke:#e2e8f0;stroke-width:1}',
-			'.h5fan-node-text{font-size:12px;font-weight:600;fill:#334155}',
-			'.h5fan-tooltip-box{fill:#0f172a}',
-			'.h5fan-tooltip-text{font-size:13px;font-weight:700;fill:#ffffff}',
-			'.h5fan-marker{fill:#ffffff;stroke:#3b82f6;stroke-width:4}',
-			'.h5fan-marker-pulse{fill:#3b82f6;opacity:.75;transform-box:fill-box;transform-origin:center;animation:h5fan-radar 2.2s cubic-bezier(.16,1,.3,1) infinite}',
-			'@keyframes h5fan-radar{0%{transform:scale(.8);opacity:.75}100%{transform:scale(2.5);opacity:0}}',
-			'.h5fan-legend-pill.is-green{fill:#ecfdf5;stroke:#a7f3d0}',
-			'.h5fan-legend-pill.is-red{fill:#fef2f2;stroke:#fecaca}',
-			'.h5fan-legend-pill.is-blue{fill:#eff6ff;stroke:#bfdbfe}',
-			'.h5fan-legend-pill.is-marker{fill:#f0f9ff;stroke:#bae6fd}',
-			'.h5fan-legend-text{font-size:13px;font-weight:600}',
-			'.h5fan-legend-text.is-green{fill:#065f46}',
-			'.h5fan-legend-text.is-red{fill:#b91c1c}',
-			'.h5fan-legend-text.is-blue{fill:#1d4ed8}',
-			'.h5fan-legend-text.is-marker{fill:#0369a1}',
-			'.h5fan-chart-error{font-size:13px;fill:var(--h5fan-red)}',
-			'.h5fan-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}',
-			'.h5fan-node{padding:10px 12px}',
-			'.h5fan-bar{display:block;width:100%;height:auto}',
-			'.h5fan-bar-track{fill:rgba(127,127,127,.12)}',
-			'.h5fan-bar-hatched{fill:none;stroke:rgba(127,127,127,.4);stroke-width:1;stroke-dasharray:4 4}',
-			'.h5fan-bar-fill{fill:var(--h5fan-green)}',
-			'.h5fan-bar-fill.is-watch{fill:var(--h5fan-amber)}.h5fan-bar-fill.is-hot{fill:#df6a3d}.h5fan-bar-fill.is-critical{fill:var(--h5fan-red)}',
-			'.h5fan-bar-fill.is-unknown,.h5fan-bar-fill.is-stale,.h5fan-bar-fill.is-bad{fill:rgba(127,127,127,.25)}',
-			'.h5fan-bar-name{font-size:12px;fill:var(--text-color-medium,#666)}',
-			'.h5fan-bar-value{font-size:13px;font-weight:700;fill:var(--text-color-high,#222)}',
-			'.h5fan-bar-note{font-size:10.5px;fill:var(--text-color-low,#888)}',
-			'.h5fan-bar-tick{stroke:rgba(127,127,127,.5);stroke-width:1}',
-			'.h5fan-fields{display:flex;flex-direction:column;gap:0}',
-			'.h5fan-field{display:grid;grid-template-columns:minmax(0,38%) minmax(0,62%);gap:10px;align-items:start;padding:10px 0;border-bottom:1px solid rgba(127,127,127,.13)}',
-			'.h5fan-field:last-child{border-bottom:0}',
-			'.h5fan-field-label{font-size:13px;font-weight:600;line-height:1.4}',
-			'.h5fan-field-label small{display:block;margin-top:3px;font-weight:400;font-size:11.5px;line-height:1.5;color:var(--text-color-medium,#666)}',
-			'.h5fan-field-body{display:flex;flex-direction:column;gap:6px;min-width:0}',
-			'.h5fan-field-body select,.h5fan-field-body input[type=text],.h5fan-field-body input[type=number]{width:100%;font-size:13px}',
-			'.h5fan-unit{font-size:11.5px;color:var(--text-color-low,#888)}',
-			'.h5fan-error{font-size:11.5px;color:var(--h5fan-red);min-height:15px}',
-			'@media(max-width:640px){.h5fan-field{grid-template-columns:minmax(0,100%);gap:6px}}',
-			'.h5fan-switch{display:inline-flex;align-items:center;gap:9px;cursor:pointer;font-size:13px}',
-			'.h5fan-switch input{position:absolute;opacity:0;pointer-events:none}',
-			'.h5fan-switch .h5fan-track{position:relative;width:46px;height:24px;border-radius:999px;background:rgba(127,127,127,.3);transition:background .15s ease;flex:0 0 auto}',
-			'.h5fan-switch .h5fan-track:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s ease}',
-			'.h5fan-switch input:checked+.h5fan-track{background:var(--h5fan-green)}',
-			'.h5fan-switch input:checked+.h5fan-track:after{transform:translateX(22px)}',
-			'.h5fan-switch input:focus-visible+.h5fan-track{outline:2px solid var(--h5fan-blue);outline-offset:2px}',
-			'.h5fan-seg{display:flex;flex-wrap:wrap;gap:6px}',
-			'.h5fan-seg label{position:relative;padding:7px 12px;border:1px solid var(--h5fan-line);border-radius:9px;font-size:12.5px;cursor:pointer;background:var(--background-color-high,#fff)}',
-			'.h5fan-seg input{position:absolute;opacity:0;pointer-events:none}',
-			'.h5fan-seg label.is-on{background:var(--h5fan-blue);border-color:var(--h5fan-blue);color:#fff;font-weight:600}',
-			'.h5fan-slider{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
-			'.h5fan-slider input[type=range]{flex:1 1 180px;min-width:140px}',
-			'.h5fan-slider input[type=number]{flex:0 0 auto;width:92px}',
-			'.h5fan-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}',
-			'.h5fan-nodes{display:flex;flex-direction:column;gap:7px}',
-			'.h5fan-noderow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}',
-			'.h5fan-noderow label{font-size:11px;color:var(--text-color-medium,#666)}',
-			'.h5fan-noderow input{width:100%}',
-			'.h5fan-empty{padding:14px;font-size:12.5px;color:var(--text-color-medium,#666);text-align:center}'
-		].join('') ]);
+			'.h5fan-span12{grid-column:span 12}.h5fan-span8{grid-column:span 8}.h5fan-span7{grid-column:span 7}.h5fan-span6{grid-column:span 6}.h5fan-span5{grid-column:span 5}.h5fan-span4{grid-column:span 4}.h5fan-span3{grid-column:span 3}',
+			'.h5fan-panel{min-width:0;max-width:100%;padding:15px 16px;border-radius:14px;border:1px solid var(--h5fan-line);background:var(--background-color-high,#fff);box-shadow:0 1px 3px rgba(15,23,42,.04);display:flex;flex-direction:column;gap:11px}',
+			'.h5fan-panel-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-width:0}',
+			'.h5fan-panel-title{display:flex;align-items:center;gap:8px;min-width:0}',
+			'.h5fan-panel-title>.h5fan-icon{width:18px;height:18px;color:#0ea5e9}',
+			'.h5fan-panel h3{margin:0;font-size:14.5px;line-height:1.3;font-weight:650;color:var(--text-color-high)}',
+			'.h5fan-panel-sub{margin:-3px 0 0;font-size:11.5px;line-height:1.5;color:var(--text-color-medium,#64748b)}',
+			'.h5fan-caption{margin:-2px 0 0;font-size:11px;text-align:center;line-height:1.45;color:var(--text-color-medium,#64748b)}',
+
+			/* Key values, badges and rows */
+			'.h5fan-badges{display:flex;flex-wrap:wrap;gap:6px}',
+			'.h5fan-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:8px;font-size:11.5px;font-weight:550;background:rgba(14,165,233,.1);color:var(--text-color-medium);white-space:nowrap}',
+			'.h5fan-badge.is-warn{background:rgba(245,158,11,.13);color:var(--text-color-high)}.h5fan-badge.is-fail{background:rgba(239,68,68,.13);color:#dc2626}',
+			'.h5fan-tag{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;line-height:1.5;background:rgba(127,127,127,.12);color:var(--text-color-medium);white-space:nowrap}',
+			'.h5fan-dotmark{width:6px;height:6px;fill:currentColor;flex:none}',
+			'.h5fan-tag.is-ok{background:rgba(16,185,129,.13);color:#059669}.h5fan-tag.is-warn,.h5fan-tag.is-watch{background:rgba(245,158,11,.15);color:#d97706}.h5fan-tag.is-fail{background:rgba(239,68,68,.13);color:#dc2626}.h5fan-tag.is-info{background:rgba(14,165,233,.12);color:#0284c7}',
+			'.h5fan-rows{display:flex;flex-direction:column;margin:0;min-width:0}',
+			'.h5fan-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid rgba(127,127,127,.1);font-size:12px;line-height:1.45;min-width:0}',
+			'.h5fan-row:last-child{border-bottom:0;padding-bottom:1px}',
+			'.h5fan-row-key{color:var(--text-color-medium,#64748b);flex:none;max-width:48%;overflow-wrap:anywhere}',
+			'.h5fan-row-val{text-align:right;min-width:0;flex:1;overflow-wrap:anywhere;font-weight:600;color:var(--text-color-high)}',
+			'.h5fan-row-val.is-ok{color:#059669}.h5fan-row-val.is-warn{color:#d97706}.h5fan-row-val.is-fail{color:#dc2626}',
+			'.h5fan-kv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;min-width:0}',
+			'.h5fan-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}',
+			'.h5fan-stats.is-two{grid-template-columns:repeat(2,minmax(0,1fr))}',
+			'.h5fan-kv{padding:9px 11px;display:flex;flex-direction:column;gap:3px;min-width:0;border-radius:11px;border:1px solid rgba(127,127,127,.12);background:rgba(127,127,127,.045)}',
+			'.h5fan-kv-label{font-size:11px;line-height:1.35;color:var(--text-color-medium,#64748b);overflow-wrap:anywhere}',
+			'.h5fan-kv-value,.h5fan-kv-val{font-size:17px;line-height:1.25;font-weight:700;color:var(--text-color-high);overflow-wrap:anywhere}',
+			'.h5fan-kv-value.is-sm{font-size:13.5px;line-height:1.35;font-weight:650}',
+			'.h5fan-kv-value.is-ok{color:#059669}.h5fan-kv-value.is-warn{color:#d97706}.h5fan-kv-value.is-fail{color:#dc2626}',
+			'.h5fan-kv-hint{font-size:10.5px;line-height:1.35;color:var(--text-color-medium,#64748b);overflow-wrap:anywhere}',
+			'.h5fan-note{padding:9px 11px;font-size:11.5px;line-height:1.5;color:var(--text-color-medium);background:rgba(14,165,233,.07);border-radius:9px;border:1px solid rgba(14,165,233,.16);margin:0}',
+			'.h5fan-note.is-warn{background:rgba(245,158,11,.09);border-color:rgba(245,158,11,.24)}',
+			'.h5fan-error{color:#dc2626;font-size:11.5px;line-height:1.45;overflow-wrap:anywhere}',
+
+			/* Fan SVG */
+			'.h5fan-fan{display:block;width:100%;max-width:300px;height:auto;margin:0 auto;color:rgba(127,127,127,.2);overflow:visible}',
+			'.h5fan-progress-track{color:rgba(127,127,127,.15)}',
+			'.h5fan-progress-value{transition:stroke-dasharray .45s ease,opacity .3s ease}',
+			'.h5fan-fan.is-fault .h5fan-progress-value{stroke:#ef4444}',
+			'.h5fan-fan-outer-ring{fill:none;stroke:rgba(127,127,127,.12);stroke-width:1}',
+			'.h5fan-fan-plate{stroke:rgba(14,165,233,.16);stroke-width:1}',
+			'.h5fan-fan-tunnel{stroke:rgba(14,165,233,.12);stroke-width:1}',
+			'.h5fan-stator-dot{fill:rgba(100,116,139,.3)}',
+			'.h5fan-hub{stroke:rgba(14,165,233,.22);stroke-width:1}',
+			'.h5fan-capsule-bg{fill:var(--background-color-high,#fff);stroke:rgba(127,127,127,.22);stroke-width:1}',
+			'.h5fan-capsule-label{font-size:13px;fill:var(--text-color-medium,#475569)}',
+			'.h5fan-capsule-value{font-size:15px;font-weight:700;fill:var(--text-color-high,#0f172a)}',
+			'.h5fan-dot{fill:#10b981;transition:fill .25s ease}.h5fan-dot-halo{fill:#10b981;opacity:.14}',
+			'.h5fan-fan.tone-warn .h5fan-dot{fill:#f59e0b}.h5fan-fan.tone-warn .h5fan-dot-halo{fill:#f59e0b}.h5fan-fan.tone-warn .h5fan-capsule-value{fill:#d97706}',
+			'.h5fan-fan.tone-fail .h5fan-dot{fill:#ef4444}.h5fan-fan.tone-fail .h5fan-dot-halo{fill:#ef4444}.h5fan-fan.tone-fail .h5fan-capsule-value{fill:#dc2626}',
+			'.h5fan-fan.tone-idle .h5fan-dot{fill:#94a3b8}.h5fan-fan.tone-idle .h5fan-dot-halo{fill:#94a3b8}',
+			'.h5fan-fan.tone-info .h5fan-dot{fill:#0ea5e9}.h5fan-fan.tone-info .h5fan-dot-halo{fill:#0ea5e9}',
+			'.h5fan-fan.is-live .h5fan-dot-halo{animation:h5fan-halo-pulse 2.2s ease-in-out infinite}',
+			'@keyframes h5fan-halo-pulse{0%,100%{opacity:.1}50%{opacity:.32}}',
+
+			/* Gauges */
+			'.h5fan-gauge-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}',
+			'.h5fan-gaugebox{display:flex;flex-direction:column;align-items:center;min-width:0;padding:8px 6px;border-radius:12px;background:rgba(127,127,127,.04);border:1px solid rgba(127,127,127,.1)}',
+			'.h5fan-gauge-title{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--text-color-medium);margin-bottom:2px;text-align:center}',
+			'.h5fan-gauge-title .h5fan-icon{width:14px;height:14px;color:#0ea5e9}',
+			'.h5fan-gauge{display:block;width:100%;max-width:172px;height:auto}',
+			'.h5fan-gauge-track{fill:none;stroke:rgba(127,127,127,.14);stroke-width:11;stroke-linecap:round}',
+			'.h5fan-gauge-value{fill:none;stroke:#10b981;stroke-width:11;stroke-linecap:round;transition:stroke-dasharray .5s ease,stroke .3s ease}',
+			'.h5fan-gauge-value.is-ok{stroke:#10b981}.h5fan-gauge-value.is-info{stroke:#0ea5e9}.h5fan-gauge-value.is-warn{stroke:#f59e0b}.h5fan-gauge-value.is-fail{stroke:#ef4444}.h5fan-gauge-value.is-idle{stroke:#94a3b8}',
+			'.h5fan-gauge-num{font-size:27px;font-weight:700;fill:var(--text-color-high,#0f172a)}',
+			'.h5fan-gauge-sub{font-size:10.5px;fill:var(--text-color-medium,#64748b)}',
+			'.h5fan-gauge-tick{stroke:rgba(127,127,127,.32);stroke-width:1.5;stroke-linecap:round}',
+
+			/* Temperature cards */
+			'.h5fan-tempgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;min-width:0}',
+			'.h5fan-tempitem{padding:7px 8px 2px;border-radius:12px;background:rgba(127,127,127,.04);border:1px solid rgba(127,127,127,.11);min-width:0;overflow:hidden}',
+			'.h5fan-bar{display:block;width:100%;height:auto;overflow:hidden}',
+			'.h5fan-bar-icon-g{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:#10b981}',
+			'.h5fan-bar-icon-g.is-ok{color:#10b981}.h5fan-bar-icon-g.is-watch{color:#f59e0b}.h5fan-bar-icon-g.is-hot{color:#f97316}.h5fan-bar-icon-g.is-critical{color:#ef4444}.h5fan-bar-icon-g.is-muted{color:#94a3b8}',
+			'.h5fan-bar-name{fill:var(--text-color-high);font-size:12.5px;font-weight:600}',
+			'.h5fan-bar-value{font-size:16px;font-weight:700;fill:var(--text-color-high)}',
+			'.h5fan-bar-value.is-ok{fill:var(--text-color-high)}.h5fan-bar-value.is-watch{fill:#d97706}.h5fan-bar-value.is-hot{fill:#ea580c}.h5fan-bar-value.is-critical{fill:#dc2626}.h5fan-bar-value.is-muted{fill:var(--text-color-medium,#64748b);font-size:12.5px;font-weight:600}',
+			'.h5fan-bar-track{fill:rgba(127,127,127,.14)}',
+			'.h5fan-bar-fill{transition:width .5s ease;fill:#10b981}',
+			'.h5fan-bar-fill.is-ok{fill:#10b981}.h5fan-bar-fill.is-watch{fill:#f59e0b}.h5fan-bar-fill.is-hot{fill:#f97316}.h5fan-bar-fill.is-critical{fill:#ef4444}.h5fan-bar-fill.is-idle{fill:#cbd5e1}',
+			'.h5fan-bar-tick{stroke:rgba(100,116,139,.55);stroke-width:1.3}',
+			'.h5fan-bar-ticklabel{fill:var(--text-color-medium,#64748b);font-size:9px;font-weight:500}',
+			'.h5fan-bar-note{fill:var(--text-color-medium,#64748b);font-size:10.5px}',
+			'.h5fan-bar-age{fill:var(--text-color-medium,#64748b);font-size:10.5px;font-weight:500}',
+			'.h5fan-band-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11px;color:var(--text-color-medium)}',
+			'.h5fan-band-legend span{display:inline-flex;align-items:center;gap:5px}',
+			'.h5fan-band-legend .h5fan-dotmark{width:7px;height:7px}.h5fan-band-legend .is-ok{color:#10b981}.h5fan-band-legend .is-watch{color:#f59e0b}.h5fan-band-legend .is-hot{color:#f97316}.h5fan-band-legend .is-critical{color:#ef4444}',
+
+			/* Form controls */
+			'.h5fan-form{display:flex;flex-direction:column;gap:13px;min-width:0}',
+			'.h5fan-field{display:grid;grid-template-columns:minmax(0,38%) minmax(0,62%);align-items:center;gap:10px;min-width:0}',
+			'.h5fan-field-label{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:12.5px;font-weight:600;color:var(--text-color-high)}',
+			'.h5fan-field-label small{font-size:11px;font-weight:400;line-height:1.4;color:var(--text-color-medium,#64748b)}',
+			'.h5fan-field-body{display:flex;flex-direction:column;gap:5px;min-width:0}',
+			'.h5fan-field input[type="text"],.h5fan-field input[type="number"],.h5fan-field select{width:100%;max-width:100%;min-height:36px;border-radius:9px;font-size:13px;padding:5px 10px;border:1px solid rgba(127,127,127,.24);background:var(--background-color-high,#fff);color:var(--text-color-high)}',
+			'.h5fan-slider-row{display:flex;align-items:center;gap:10px;min-width:0}',
+			'.h5fan-slider-row input[type="range"]{flex:1;min-width:0;margin:0;accent-color:#0ea5e9}',
+			'.h5fan-slider-badge{min-width:66px;text-align:right;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-color-high)}',
+			'.h5fan-switch{position:relative;display:inline-flex;align-items:center;gap:9px;cursor:pointer;min-height:36px;user-select:none}',
+			'.h5fan-switch input{position:absolute;opacity:0;width:1px;height:1px;margin:0}',
+			'.h5fan-switch-svg{width:46px;height:26px;flex:none;border-radius:13px}',
+			'.h5fan-switch-rail{fill:#cbd5e1;transition:fill .2s ease}',
+			'.h5fan-switch-knob{fill:#fff;transform:translateX(0);transition:transform .2s ease}',
+			'.h5fan-switch input:checked+.h5fan-switch-svg .h5fan-switch-rail{fill:#10b981}',
+			'.h5fan-switch input:checked+.h5fan-switch-svg .h5fan-switch-knob{transform:translateX(20px)}',
+			'.h5fan-switch input:focus-visible+.h5fan-switch-svg{outline:2px solid rgba(14,165,233,.6);outline-offset:2px}',
+			'.h5fan-switch-label{font-size:12.5px;color:var(--text-color-medium);font-weight:550}',
+			'.h5fan-switch input:checked~.h5fan-switch-label{color:var(--text-color-high)}',
+
+			/* Curve chart and editor */
+			'.h5fan-curve-wrap{width:100%;min-width:0;padding:4px;border-radius:12px;background:rgba(127,127,127,.035)}',
+			'.h5fan-chart{display:block;width:100%;height:auto;overflow:visible}',
+			'.h5fan-grid-line{stroke:rgba(127,127,127,.14);stroke-width:1;stroke-dasharray:3 4}',
+			'.h5fan-axis-line{stroke:rgba(127,127,127,.28);stroke-width:1.2}',
+			'.h5fan-tick-text{fill:var(--text-color-medium,#64748b)}',
+			'.h5fan-axis-label{fill:var(--text-color-medium,#64748b);font-size:11.5px}',
+			'.h5fan-floor-line{stroke:#ef4444;stroke-width:1.8;stroke-dasharray:6 5}',
+			'.h5fan-target-line{stroke:#0ea5e9;stroke-width:1.8;stroke-dasharray:5 4}',
+			'.h5fan-cursor-line{stroke:#f59e0b;stroke-width:1.4;stroke-dasharray:3 3}',
+			'.h5fan-marker-ring{fill:rgba(14,165,233,.2);stroke:#0ea5e9;stroke-width:2;r:10px}',
+			'.h5fan-marker-core{fill:#0ea5e9;stroke:var(--background-color-high,#fff);stroke-width:2;r:4.5px}',
+			'.h5fan-node-pill{fill:var(--background-color-high,#fff);stroke:rgba(127,127,127,.22);stroke-width:1}',
+			'.h5fan-node-label{fill:var(--text-color-high);font-weight:600}',
+			'.h5fan-node-leader{stroke:rgba(127,127,127,.28);stroke-width:1}',
+			'.h5fan-point-dot{fill:#10b981;stroke:var(--background-color-high,#fff);stroke-width:2}',
+			'.h5fan-pill-box{fill:var(--background-color-high,#fff);stroke:rgba(127,127,127,.22);stroke-width:1}',
+			'.h5fan-pill-text{font-weight:600}.h5fan-pill-text.is-floor{fill:#dc2626}.h5fan-pill-text.is-target{fill:#0284c7}',
+			'.h5fan-tooltip-box{fill:var(--background-color-high,#fff);stroke:rgba(14,165,233,.45);stroke-width:1.3}',
+			'.h5fan-tooltip-text{font-size:12.5px;font-weight:700;fill:var(--text-color-high)}',
+			'.h5fan-legend-pill{fill:rgba(127,127,127,.05);stroke:rgba(127,127,127,.13)}',
+			'.h5fan-legend-label{fill:var(--text-color-medium)}',
+			'.h5fan-legend-swatch{stroke-width:3;stroke-linecap:round}',
+			'.h5fan-legend-swatch.is-green{stroke:#10b981}.h5fan-legend-swatch.is-red{stroke:#ef4444}.h5fan-legend-swatch.is-blue{stroke:#0ea5e9}.h5fan-legend-swatch.is-accent{stroke:#f59e0b}',
+			'.h5fan-chart-msg{fill:#dc2626;font-weight:600}',
+			'.h5fan-hover-line{stroke:#0ea5e9;stroke-width:1.2;stroke-dasharray:4 3}',
+			'.h5fan-hover-dot{fill:#0ea5e9;stroke:#fff;stroke-width:2}',
+			'.h5fan-hover-box{fill:#0284c7}',
+			'.h5fan-hover-text{fill:#fff;font-weight:600}',
+			'.h5fan-hitarea{cursor:crosshair;touch-action:pan-y}',
+			'.h5fan-preset-seg{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 4px}',
+			'.h5fan-preset-item{position:relative;flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 12px;border-radius:10px;border:1px solid rgba(127,127,127,.22);cursor:pointer;font-size:12.5px;font-weight:600;color:var(--text-color-medium);transition:all .2s;user-select:none}',
+			'.h5fan-preset-item input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}',
+			'.h5fan-preset-item.is-on{border-color:rgba(14,165,233,.55);background:rgba(14,165,233,.1);color:var(--text-color-high)}',
+			'.h5fan-nodes{display:flex;flex-direction:column;gap:7px;margin:6px 0;max-height:380px;overflow-y:auto;padding-right:2px}',
+			'.h5fan-node-head,.h5fan-node-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 36px;align-items:center;gap:6px}',
+			'.h5fan-node-head{font-size:11px;font-weight:600;color:var(--text-color-medium);padding:0 2px}',
+			'.h5fan-node-idx{font-size:11px;font-weight:600;color:var(--text-color-medium);text-align:center}',
+			'.h5fan-node-colon{text-align:center;color:var(--text-color-medium);font-weight:700}',
+			'.h5fan-node-input{width:100%;min-height:34px;border-radius:8px;font-size:13px;padding:4px 8px;border:1px solid rgba(127,127,127,.24);background:var(--background-color-high,#fff);color:var(--text-color-high)}',
+			'.h5fan-icon-btn{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;border:1px solid rgba(239,68,68,.25);background:rgba(239,68,68,.06);color:#dc2626;cursor:pointer}',
+			'.h5fan-icon-btn:disabled{opacity:.35;cursor:not-allowed}',
+			'.h5fan-btn-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}',
+			'.h5fan-btn-row .btn,.h5fan-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 12px;border-radius:9px;font-size:12.5px}',
+			'.h5fan-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:12px;border-top:1px solid rgba(127,127,127,.12)}',
+
+			/* Live strip and trip scale */
+			'.h5fan-pwmstrip,.h5fan-tripscale{display:block;width:100%;height:auto;border-radius:10px;background:rgba(127,127,127,.035);padding:4px 2px}',
+			'.h5fan-strip-label{fill:var(--text-color-medium,#64748b);font-size:10.5px}',
+			'.h5fan-strip-value{fill:var(--text-color-high);font-size:14px;font-weight:700}',
+			'.h5fan-strip-fill{fill:#0ea5e9;fill-opacity:.82;transition:width .4s ease}',
+			'.h5fan-strip-target{stroke:#10b981;stroke-width:3;stroke-linecap:round}',
+			'.h5fan-strip-requested{stroke:#3b82f6;stroke-width:2.4;stroke-linecap:round}',
+			'.h5fan-strip-floor{stroke:#ef4444;stroke-width:2.4;stroke-dasharray:3 2}',
+			'.h5fan-trip-tick{stroke:var(--text-color-high);stroke-width:1.4;opacity:.5}',
+			'.h5fan-trip-cpu-line{stroke:#0ea5e9;stroke-width:2}',
+			'.h5fan-trip-cpu-dot{fill:#0ea5e9;stroke:#fff;stroke-width:1.5}',
+			'.h5fan-trip-cpu-text{fill:#0284c7;font-size:10.5px;font-weight:700}',
+			'.h5fan-trip-ctrl-line{stroke:#f59e0b;stroke-width:1.6;stroke-dasharray:3 2}',
+			'.h5fan-trip-ctrl-dot{fill:#f59e0b;stroke:#fff;stroke-width:1.2}',
+
+			/* Tables */
+			'.h5fan-tablewrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px;border:1px solid rgba(127,127,127,.14)}',
+			'.h5fan-table{width:100%;border-collapse:collapse;font-size:12px;margin:0}',
+			'.h5fan-table th{padding:8px 10px;text-align:left;font-weight:600;color:var(--text-color-medium);background:rgba(127,127,127,.06);white-space:nowrap;border-bottom:1px solid rgba(127,127,127,.14)}',
+			'.h5fan-table td{padding:8px 10px;border-bottom:1px solid rgba(127,127,127,.09);vertical-align:top;color:var(--text-color-high);overflow-wrap:anywhere}',
+			'.h5fan-table tbody tr:last-child td{border-bottom:0}',
+			'.h5fan-events-wrap{max-height:340px;overflow-y:auto}',
+
+			/* Responsive breakpoints: tablet and phone */
+			'@media(max-width:1360px){.h5fan-tempgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}',
+			'@media(max-width:1120px){.h5fan-span8,.h5fan-span7,.h5fan-span6,.h5fan-span5,.h5fan-span4,.h5fan-span3{grid-column:span 12}.h5fan-pane .h5fan-mhalf{grid-column:span 6}}',
+			'@media(max-width:900px){.h5fan-tempgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+			'@media(max-width:680px){.h5fan-pane{gap:11px;margin-bottom:11px}.h5fan-pane .h5fan-mhalf,.h5fan-span8,.h5fan-span7,.h5fan-span6,.h5fan-span5,.h5fan-span4,.h5fan-span3{grid-column:span 12}.h5fan-panel{padding:13px;border-radius:12px;gap:10px}.h5fan-head{padding:13px 14px;border-radius:14px;gap:10px}.h5fan-head-badge{width:42px;height:42px;border-radius:12px}.h5fan-head h2{font-size:16.5px}.h5fan-head-sub{font-size:11.5px}.h5fan-head-side{margin-left:0;width:100%;justify-content:space-between}.h5fan-tab{padding:8px 11px;min-height:38px;font-size:12px;gap:5px}.h5fan-field{grid-template-columns:minmax(0,1fr);gap:5px}.h5fan-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.h5fan-kv{padding:8px}.h5fan-kv-value{font-size:15px}.h5fan-row-key{max-width:44%}}',
+			'@media(max-width:560px){.h5fan-tempgrid{grid-template-columns:minmax(0,1fr)}.h5fan-hide-sm{display:none!important}.h5fan-kv-grid{grid-template-columns:minmax(0,1fr)}.h5fan-node-head,.h5fan-node-row{grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) 32px;gap:5px}}',
+			'@media (prefers-reduced-motion:reduce){.h5fan .h5fan-mini-rotor,.h5fan .h5fan-dot-halo{animation:none!important}.h5fan .h5fan-bar-fill,.h5fan .h5fan-gauge-value{transition:none!important}}'
+		].join('\n') ]);
 	},
 
 	/* ------------------------------------------------------------- chrome */
 
 	head: function() {
-		var health = E('span', { 'class': 'h5fan-health' }, [ _('Loading…') ]);
+		this.headHealth = E('span', { 'class': 'h5fan-health-text' }, [ _('Loading…') ]);
+		this.headHealthPill = E('span', { 'class': 'h5fan-health-pill is-ok' }, [
+			iconSvg('shield'),
+			this.headHealth
+		]);
+		this.headChips = E('div', { 'class': 'h5fan-head-chips' });
 
-		this.headHealth = health;
+		var refreshButton = buttonWithIcon('refresh', _('Refresh'), 'h5fan-head-btn', L.bind(function() {
+			this.refresh();
+		}, this));
 
-		/*
-		 * Saving goes through LuCI's own machinery: staged changes surface in
-		 * the native unsaved-changes indicator, whose Apply and Revert buttons
-		 * own the UCI commit, the rollback protection and the service reload.
-		 */
 		return E('div', { 'class': 'h5fan-head' }, [
-			E('h2', {}, [ _('H5000M cooling management') ]),
-			health,
-			E('p', { 'class': 'h5fan-head-sub' }, [
-				_('Balances cooling against noise without touching the kernel CPU throttling, hot or critical protection.')
+			E('div', { 'class': 'h5fan-head-main' }, [
+				E('div', { 'class': 'h5fan-head-badge' }, [ mountHeroFan() ]),
+				E('div', { 'class': 'h5fan-head-titles' }, [
+					E('h2', {}, [ _('H5000M cooling management') ]),
+					E('p', { 'class': 'h5fan-head-sub' }, [ _('Live controller snapshot and thermal protection') ]),
+					this.headChips
+				])
+			]),
+			E('div', { 'class': 'h5fan-head-side' }, [
+				this.headHealthPill,
+				refreshButton
 			])
 		]);
 	},
 
 	banner: function() {
-		this.bannerNode = E('div', { 'class': 'h5fan-banner', role: 'alert' }, [ '' ]);
+		this.bannerIcon = iconSvg('alert');
+		this.bannerText = E('span', { 'class': 'h5fan-banner-text' }, [ '' ]);
+		this.bannerNode = E('div', { 'class': 'h5fan-banner', role: 'alert' }, [
+			this.bannerIcon,
+			E('div', { 'class': 'h5fan-banner-body' }, [ this.bannerText ])
+		]);
 		return this.bannerNode;
 	},
 
 	tabBar: function() {
-		var bar = E('div', { 'class': 'h5fan-tabs', role: 'tablist', 'aria-label': _('Sections') });
-
 		this.tabButtons = [];
 
-		TABS.forEach(L.bind(function(tab) {
+		var bar = E('div', { 'class': 'h5fan-tabs', role: 'tablist', 'aria-label': _('Sections') }, TABS.map(L.bind(function(tab) {
 			var button = E('button', {
-				type: 'button', 'class': 'h5fan-tab', role: 'tab',
-				'data-h5tab': tab.id, 'aria-selected': 'false',
-				click: L.bind(function() {
-					this.selectTab(tab.id);
-				}, this)
-			}, [ _(tab.label) ]);
+				'class': 'h5fan-tab',
+				type: 'button',
+				role: 'tab',
+				'data-h5tab': tab.id,
+				'aria-selected': tab.id === this.tabId ? 'true' : 'false'
+			}, [
+				iconSvg(tab.icon),
+				E('span', { 'class': 'h5fan-tab-label' }, [ _(tab.label) ]),
+				dotSvg('h5fan-tab-dot')
+			]);
+
+			button.addEventListener('click', L.bind(function() {
+				this.selectTab(tab.id);
+			}, this));
+
+			button.addEventListener('keydown', L.bind(function(ev) {
+				var index = TABS.map(function(t) { return t.id; }).indexOf(tab.id);
+				if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+					var next = (index + (ev.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
+					this.selectTab(TABS[next].id);
+					if (this.tabButtons[next] && this.tabButtons[next].node && this.tabButtons[next].node.focus)
+						this.tabButtons[next].node.focus();
+					if (ev.preventDefault)
+						ev.preventDefault();
+				}
+			}, this));
 
 			this.tabButtons.push({ id: tab.id, node: button });
-			bar.appendChild(button);
-		}, this));
+			return button;
+		}, this)));
 
+		this.tabsNode = bar;
 		return bar;
 	},
 
@@ -1287,12 +2106,12 @@ return view.extend({
 
 	/* ------------------------------------------------------------ widgets */
 
-	field: function(key) {
+field: function(key) {
 		var spec = OPTIONS[key], body = E('div', { 'class': 'h5fan-field-body' });
 		var wrap = E('div', { 'class': 'h5fan-field' }, [
 			E('div', { 'class': 'h5fan-field-label' }, [
-				_(spec.label),
-				E('small', {}, [ _(spec.hint) ])
+				E('span', {}, [ _(spec.label) ]),
+				spec.hint ? E('small', {}, [ _(spec.hint) ]) : null
 			]),
 			body
 		]);
@@ -1301,102 +2120,125 @@ return view.extend({
 		this.widgetError = this.widgetError || {};
 
 		if (spec.kind === 'switch') {
-			var checkbox = E('input', {
-				type: 'checkbox', checked: this.values[key] === '1'
-			});
+			var checked = this.values[key] === '1';
+			var checkbox = E('input', { type: 'checkbox' });
+			checkbox.checked = checked;
+			checkbox.setAttribute('aria-label', _(spec.label));
 
-			checkbox.addEventListener('change', L.bind(function(ev) {
-				this.values[key] = ev.target.checked ? '1' : '0';
+			var switchSvg = svgEl('svg', {
+				viewBox: '0 0 46 26', 'class': 'h5fan-switch-svg', 'aria-hidden': 'true', focusable: 'false'
+			}, [
+				svgEl('rect', { x: '0', y: '0', width: '46', height: '26', rx: '13', 'class': 'h5fan-switch-rail' }),
+				svgEl('circle', { cx: '13', cy: '13', r: '10', 'class': 'h5fan-switch-knob' })
+			]);
+			var switchLabel = E('span', { 'class': 'h5fan-switch-label' }, [ checked ? _('Enabled') : _('Disabled') ]);
+			this.switchLabels = this.switchLabels || {};
+			this.switchLabels[key] = switchLabel;
+
+			checkbox.addEventListener('change', L.bind(function() {
+				this.values[key] = checkbox.checked ? '1' : '0';
+				switchLabel.textContent = checkbox.checked ? _('Enabled') : _('Disabled');
 				this.afterChange(key);
+				this.validateOption(key, true);
+				this.markDirty();
 			}, this));
 
-			body.appendChild(E('label', { 'class': 'h5fan-switch' }, [
-				checkbox, E('i', { 'class': 'h5fan-track' }), E('span', {}, [ _('Enabled') ])
-			]));
+			body.appendChild(E('label', { 'class': 'h5fan-switch' }, [ checkbox, switchSvg, switchLabel ]));
 			this.widgetInput[key] = checkbox;
 		} else if (spec.kind === 'select') {
-			var select = E('select', { 'class': 'cbi-dropdown' });
+			var select = E('select', { 'aria-label': _(spec.label) }, spec.choices.map(function(choice) {
+				return E('option', { value: choice[0] }, [ _(choice[1]) ]);
+			}));
+			select.value = this.values[key];
 
-			spec.choices.forEach(function(choice) {
-				var option = E('option', { value: choice[0] }, [ _(choice[1]) ]);
-
-				if (choice[0] === this.values[key])
-					option.selected = true;
-
-				select.appendChild(option);
-			}, this);
-
-			select.addEventListener('change', L.bind(function(ev) {
-				this.values[key] = ev.target.value;
+			select.addEventListener('change', L.bind(function() {
+				this.values[key] = select.value;
 				this.afterChange(key);
+				this.validateOption(key, true);
+				this.markDirty();
 			}, this));
 
 			body.appendChild(select);
 			this.widgetInput[key] = select;
 		} else if (spec.kind === 'slider') {
-			var range = E('input', {
-				type: 'range', min: String(spec.min), max: String(spec.max), step: '1',
-				value: String(this.values[key])
-			});
-			var box = E('input', {
-				type: 'number', 'class': 'cbi-input-text', min: String(spec.min),
-				max: String(spec.max), step: '1', value: String(this.values[key])
-			});
+			var range = E('input', { type: 'range', min: spec.min, max: spec.max, step: '1' });
+			range.value = this.values[key];
+			this.sliderLabels = this.sliderLabels || {};
+			var badge = E('span', { 'class': 'h5fan-slider-badge' }, [ '' ]);
+			this.sliderLabels[key] = badge;
 
-			function sync(from, to) {
-				from.addEventListener('input', L.bind(function(ev) {
-					var value = ev.target.value;
-					this.values[key] = value;
-					to.value = value;
-					this.afterChange(key);
-				}, this));
-			}
+			var syncBadge = function(raw) {
+				var n = num(raw);
+				badge.textContent = n === null ? String(raw || '') : String(n) + ' · ' + percentOfPwm(n) + '%';
+			};
+			syncBadge(this.values[key]);
 
-			sync(range, box);
-			sync(box, range);
+			range.addEventListener('input', L.bind(function() {
+				this.values[key] = range.value;
+				syncBadge(range.value);
+				this.afterChange(key);
+				this.validateOption(key, true);
+				this.markDirty();
+			}, this));
 
-			body.appendChild(E('div', { 'class': 'h5fan-slider' }, [ range, box ]));
-			body.appendChild(E('span', { 'class': 'h5fan-unit' }, [ _('0 is stopped, 255 is full speed.') ]));
-			this.widgetInput[key] = box;
-			this.widgetRange = this.widgetRange || {};
-			this.widgetRange[key] = range;
+			body.appendChild(E('div', { 'class': 'h5fan-slider-row' }, [ range, badge ]));
+			this.widgetInput[key] = range;
 		} else {
 			var input = E('input', {
-				type: 'text', 'class': 'cbi-input-text', value: String(this.values[key])
+				type: (spec.kind === 'number' || spec.kind === 'int') ? 'number' : 'text',
+				min: spec.min !== undefined ? String(spec.min) : null,
+				max: spec.max !== undefined ? String(spec.max) : null,
+				step: (spec.kind === 'number' || spec.kind === 'int') ? '1' : null,
+				inputmode: (spec.kind === 'number' || spec.kind === 'int') ? 'numeric' : null,
+				'aria-label': _(spec.label)
 			});
+			input.value = this.values[key];
 
-			input.addEventListener('input', L.bind(function(ev) {
-				this.values[key] = ev.target.value;
+			input.addEventListener('input', L.bind(function() {
+				this.values[key] = input.value;
 				this.afterChange(key);
+
+				/* Clear a stale error as soon as the text becomes valid; show full errors on blur. */
+				if (!this.validateOption(key, false))
+					this.validateOption(key, true);
+
+				this.markDirty();
+			}, this));
+			input.addEventListener('change', L.bind(function() {
+				this.values[key] = input.value;
+				this.validateOption(key, true);
 			}, this));
 
 			body.appendChild(input);
-
-			if (spec.unit)
-				body.appendChild(E('span', { 'class': 'h5fan-unit' }, [ _('Allowed') + ': ' + spec.unit ]));
-
 			this.widgetInput[key] = input;
 		}
 
-		if (spec.kind === 'curve') {
-			body.appendChild(E('div', { 'class': 'h5fan-note is-warn', hidden: true }, [ '' ]));
-			this.widgetError[key] = body.lastChild;
-		}
+		var error = E('div', { 'class': 'h5fan-error', hidden: true }, [ '' ]);
+		this.widgetError[key] = error;
+		body.appendChild(error);
 
-		this.fields = this.fields || {};
-		this.fields[key] = wrap;
 		return wrap;
 	},
 
 	afterChange: function(key) {
-		this.validateOption(key, true);
-		this.markDirty();
+		if (key === 'curve_custom' && !this._syncingCurveRaw) {
+			var parsed = parseCurve(this.values.curve_custom);
+			if (!parsed.error) {
+				this._syncingCurveRaw = true;
+				this.editingCurveKey = 'curve_custom';
+				this.editorFromSpec(this.values.curve_custom, true);
+				this._syncingCurveRaw = false;
+			}
+		}
 
-		if (key === 'curve_custom' || key === 'curve')
+		if (key === 'curve') {
+			this.editingCurveKey = CURVE_OPTION[this.values.curve] || CURVE_OPTION.custom;
+			var profileSpec = this.values[this.editingCurveKey];
+			this.editorFromSpec(parseCurve(profileSpec).error ? OPTIONS[this.editingCurveKey].def : profileSpec, false);
+			this.renderPresets();
+		} else if (key === 'curve_custom') {
 			this.syncCurvePreview();
-
-		if (key === 'manual_pwm' || key === 'mode')
-			this.paintLiveState();
+		}
 	},
 
 	validateOption: function(key, show) {
@@ -1473,19 +2315,29 @@ return view.extend({
 
 	/* --------------------------------------------------------------- panes */
 
+/* --------------------------------------------------------- pane builders */
+
 	buildPanes: function() {
 		this.panes = {};
-
-		TABS.forEach(L.bind(function(tab) {
-			this.panes[tab.id] = E('div', { 'class': 'h5fan-pane', 'data-h5tab': tab.id, hidden: true });
-		}, this));
-
 		this.charts = {
 			fan: mountFanDiagram(),
-			output: mountGauge('Applied output'),
-			target: mountGauge('Target output'),
+			output: mountGauge(_('Applied output')),
+			target: mountGauge(_('Target output')),
 			curve: mountCurveChart()
 		};
+		this.pwmStrip = mountPwmStrip();
+		this.tripScale = mountTripScale();
+		this.allBars = [];
+		this.widgetInput = {};
+		this.widgetError = {};
+
+		TABS.forEach(function(tab) {
+			this.panes[tab.id] = E('div', {
+				'class': 'h5fan-pane',
+				'data-h5tab': tab.id,
+				role: 'tabpanel'
+			});
+		}, this);
 
 		this.buildOverview();
 		this.buildControl();
@@ -1494,14 +2346,11 @@ return view.extend({
 		this.buildSystem();
 		this.buildDiagnostics();
 
-		return TABS.map(L.bind(function(tab) {
-			return this.panes[tab.id];
-		}, this));
+		return TABS.map(function(tab) { return this.panes[tab.id]; }, this);
 	},
 
 	buildOverview: function() {
 		var pane = this.panes.overview, stats = {};
-
 		this.stats = stats;
 
 		[
@@ -1532,59 +2381,65 @@ return view.extend({
 		this.overviewBadges = E('div', { 'class': 'h5fan-badges' });
 		this.overviewRows = E('div', { 'class': 'h5fan-rows' });
 
-		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span3 h5fan-fan-panel' }, [
-			E('h3', {}, [ _('Fan') ]),
-			this.charts.fan
+		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span4 h5fan-mhalf' }, [
+			panelTitle(_('Fan'), 'fan'),
+			E('div', { 'class': 'h5fan-fan-stage' }, [ this.charts.fan ]),
+			E('p', { 'class': 'h5fan-caption' }, [ _('Schematic only. The animation follows the applied output, it is not a measured speed.') ])
 		]));
 
-		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span6' }, [
-			E('h3', {}, [ _('Outputs') ]),
-			E('div', { 'class': 'h5fan-bars' }, [
-				E('div', { 'class': 'h5fan-node' }, [ this.charts.output ]),
-				E('div', { 'class': 'h5fan-node' }, [ this.charts.target ])
+		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span4 h5fan-mhalf' }, [
+			panelTitle(_('Outputs'), 'gauge'),
+			E('div', { 'class': 'h5fan-gauge-grid' }, [
+				E('div', { 'class': 'h5fan-gaugebox' }, [
+					E('div', { 'class': 'h5fan-gauge-title' }, [ iconSvg('gauge'), _('Applied output') ]),
+					this.charts.output
+				]),
+				E('div', { 'class': 'h5fan-gaugebox' }, [
+					E('div', { 'class': 'h5fan-gauge-title' }, [ iconSvg('layers'), _('Target output') ]),
+					this.charts.target
+				])
 			]),
 			E('div', { 'class': 'h5fan-stats' }, [
 				stats.requested.node, stats.actual.node, stats.floor.node
 			])
 		]));
 
-		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span3' }, [
-			E('h3', {}, [ _('Status') ]),
-			this.overviewBadges,
+		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span4' }, [
+			panelTitle(_('Status'), 'pulse', this.overviewBadges),
 			this.overviewRows,
-			E('div', { 'class': 'h5fan-stats h5fan-stats-capped' }, [
+			E('div', { 'class': 'h5fan-stats is-two' }, [
 				stats.control.node, stats.reason.node
 			])
 		]));
 
-		this.overviewBars = this.mountBars(E('div', { 'class': 'h5fan-bars' }));
+		this.overviewBars = this.mountBars(E('div', { 'class': 'h5fan-tempgrid' }));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span12' }, [
-			E('h3', {}, [ _('Temperatures') ]),
+			panelTitle(_('Temperatures'), 'thermo'),
+			E('div', { 'class': 'h5fan-band-legend' }, [
+				E('span', {}, [ dotSvg('h5fan-dotmark is-ok'), _('Normal') ]),
+				E('span', {}, [ dotSvg('h5fan-dotmark is-watch'), _('Watch band') ]),
+				E('span', {}, [ dotSvg('h5fan-dotmark is-hot'), _('Hot band') ]),
+				E('span', {}, [ dotSvg('h5fan-dotmark is-critical'), _('Critical band') ])
+			]),
 			this.overviewBars
 		]));
 	},
 
-	/*
-	 * Each pane needs its own chart instances: a DOM node can only live in one
-	 * parent, so sharing one between the overview and the monitor tab would
-	 * silently move it out of the first panel.
-	 */
 	mountBars: function(container) {
 		this.allBars = this.allBars || [];
 
 		SENSOR_SLOTS.forEach(L.bind(function(slot) {
 			var chart = mountTempBar(slot);
-
 			this.allBars.push({ id: slot.id, chart: chart });
-			container.appendChild(E('div', { 'class': 'h5fan-node' }, [ chart ]));
+			container.appendChild(E('div', { 'class': 'h5fan-node h5fan-tempitem' }, [ chart ]));
 		}, this));
 
 		return container;
 	},
 
 	buildControl: function() {
-		var pane = this.panes.control, fields = E('div', { 'class': 'h5fan-fields' });
+		var pane = this.panes.control, fields = E('div', { 'class': 'h5fan-form' });
 
 		[ 'enabled', 'mode', 'curve', 'manual_pwm', 'start_pwm', 'start_boost_ms' ].forEach(L.bind(function(key) {
 			fields.appendChild(this.field(key));
@@ -1593,25 +2448,18 @@ return view.extend({
 		this.controlRows = E('div', { 'class': 'h5fan-rows' });
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span6' }, [
-			E('h3', {}, [ _('Fan control') ]), fields
+			panelTitle(_('Fan control'), 'sliders'),
+			fields
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span6' }, [
-			E('h3', {}, [ _('Live output') ]),
+			panelTitle(_('Live output'), 'pulse'),
+			E('div', { 'class': 'h5fan-strip-box' }, [ this.pwmStrip ]),
 			this.controlRows,
 			E('div', { 'class': 'h5fan-actions' }, [
-				E('button', {
-					'class': 'btn cbi-button-positive', type: 'button',
-					click: L.bind(this.runApply, this)
-				}, [ _('Apply now') ]),
-				E('button', {
-					'class': 'btn', type: 'button',
-					click: L.bind(this.refresh, this)
-				}, [ _('Refresh') ]),
-				E('button', {
-					'class': 'btn cbi-button-negative', type: 'button',
-					click: L.bind(this.confirmRestart, this)
-				}, [ _('Restart service') ])
+				buttonWithIcon('play', _('Apply now'), 'btn cbi-button-positive', L.bind(this.runApply, this)),
+				buttonWithIcon('refresh', _('Refresh'), 'btn', L.bind(this.refresh, this)),
+				buttonWithIcon('restart', _('Restart service'), 'btn cbi-button-negative', L.bind(this.confirmRestart, this))
 			]),
 			E('p', { 'class': 'h5fan-note' }, [
 				_('Apply runs one control cycle immediately. The controller reloads its configuration by itself, so saving never restarts the service.')
@@ -1623,73 +2471,111 @@ return view.extend({
 		var pane = this.panes.curve;
 
 		this.nodeList = E('div', { 'class': 'h5fan-nodes' });
-		this.nodeError = E('div', { 'class': 'h5fan-error' }, [ '' ]);
+		this.nodeError = E('div', { 'class': 'h5fan-error', hidden: true }, [ '' ]);
+		this.presetSeg = E('div', { 'class': 'h5fan-preset-seg', id: 'h5fan-preset-seg', role: 'radiogroup' });
+		this.presetBuilt = false;
+		this.presetInputs = [];
+
+		this.addPointButton = buttonWithIcon('plus', _('Add point'), 'btn', L.bind(this.addCurvePoint, this));
+		this.removeLastButton = buttonWithIcon('trash', _('Remove last'), 'btn cbi-button-negative', L.bind(this.removeLastPoint, this));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
-			E('h3', {}, [ _('Effective curve') ]),
+			panelTitle(_('Effective curve'), 'curve'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
-				_('The line is sampled once per degree with the same integer arithmetic the controller uses.')
+				_('The line is sampled once per degree with the same integer arithmetic the controller uses. Hover or touch the chart to inspect any point.')
 			]),
-			this.charts.curve
+			E('div', { 'class': 'h5fan-curve-wrap' }, [ this.charts.curve ])
 		]));
 
+		this.curveEditorTitle = E('h3', {}, [ _('Curve nodes') ]);
+		this.rawCurveInput = E('input', { type: 'text', 'class': 'cbi-input-text h5fan-raw-input', 'aria-label': _('Curve points') });
+		this.rawCurveInput.addEventListener('input', function(ev) {
+			var key = this.editingCurveKey || 'curve_custom';
+			var spec = ev.target.value;
+			var parsed = parseCurve(spec);
+
+			this.values[key] = spec;
+			if (this.widgetInput[key])
+				this.widgetInput[key].value = spec;
+
+			if (!parsed.error) {
+				this._syncingCurveRaw = true;
+				this.editorFromSpec(spec, true);
+				this._syncingCurveRaw = false;
+			}
+
+			if (this.nodeError) {
+				this.nodeError.textContent = parsed.error || '';
+				this.nodeError.hidden = !parsed.error;
+			}
+			this.validateOption(key, true);
+			this.markDirty();
+			this.syncCurvePreview();
+		}.bind(this));
+
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span5' }, [
-			E('h3', {}, [ _('Custom curve points') ]),
+			E('div', { 'class': 'h5fan-panel-head' }, [
+				E('div', { 'class': 'h5fan-panel-title' }, [ iconSvg('sliders'), this.curveEditorTitle ])
+			]),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
 				_('Editing here only changes the page. Use Save to store it, and the chart updates live.')
 			]),
-			E('div', { 'class': 'h5fan-seg', id: 'h5fan-preset-seg' }),
+			this.presetSeg,
+			E('div', { 'class': 'h5fan-node-head' }, [
+				E('span', {}, [ '#' ]),
+				E('span', {}, [ _('Temperature °C') ]),
+				E('span', {}, [ _('Output %') ]),
+				E('span', {}, [ '' ])
+			]),
 			this.nodeList,
 			this.nodeError,
-			E('div', { 'class': 'h5fan-actions' }, [
-				E('button', {
-					'class': 'btn', type: 'button', click: L.bind(function() {
-						this.editorPoints.push({ temp: 25, percent: 0 });
-						this.renderNodes();
-					}, this)
-				}, [ _('Add point') ]),
-				E('button', {
-					'class': 'btn cbi-button-negative', type: 'button', click: L.bind(function() {
-						if (this.editorPoints.length > 2) {
-							this.editorPoints.pop();
-							this.renderNodes();
-						}
-					}, this)
-				}, [ _('Remove last') ]),
-				E('button', {
-					'class': 'btn', type: 'button', click: L.bind(function() {
-						this.resetCustomCurve();
-					}, this)
-				}, [ _('Restore default curve') ])
+			E('div', { 'class': 'h5fan-btn-row' }, [
+				this.addPointButton,
+				this.removeLastButton,
+				buttonWithIcon('refresh', _('Restore default curve'), 'btn', L.bind(this.resetCustomCurve, this))
+			]),
+			E('div', { 'class': 'h5fan-raw-wrap' }, [
+				E('div', { 'class': 'h5fan-field-label' }, [ _('Curve points') ]),
+				this.rawCurveInput
 			]),
 			E('p', { 'class': 'h5fan-note' }, [
 				_('Temperatures must rise strictly and percentages stay within 0-100%. An invalid curve makes the controller run its failsafe output instead of stopping the fan.')
 			])
 		]));
+
+		this.renderPresets();
 	},
 
 	buildMonitor: function() {
 		var pane = this.panes.monitor;
+		this.monitorBody = E('tbody');
 
 		this.monitorTable = E('table', { 'class': 'h5fan-table' }, [
-			E('tr', {}, [
-				E('th', {}, [ _('Sensor') ]), E('th', {}, [ _('Value') ]), E('th', {}, [ _('State') ]),
-				E('th', {}, [ _('Source') ]), E('th', {}, [ _('Updated') ]), E('th', {}, [ _('Detail') ])
-			])
+			E('thead', {}, [
+				E('tr', {}, [
+					E('th', { scope: 'col' }, [ _('Sensor') ]),
+					E('th', { scope: 'col' }, [ _('Value') ]),
+					E('th', { scope: 'col' }, [ _('State') ]),
+					E('th', { scope: 'col', 'class': 'h5fan-hide-sm' }, [ _('Source') ]),
+					E('th', { scope: 'col' }, [ _('Updated') ]),
+					E('th', { scope: 'col' }, [ _('Detail') ])
+				])
+			]),
+			this.monitorBody
 		]);
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span12' }, [
-			E('h3', {}, [ _('Temperature monitor') ]),
+			panelTitle(_('Temperature monitor'), 'thermo'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
 				_('Native thermal and hwmon readings win; the vendor radio query is only a bounded fallback. The colour bands are this project’s own reference ranges, not a vendor specification.')
 			]),
-			this.mountBars(E('div', { 'class': 'h5fan-bars' })),
+			this.mountBars(E('div', { 'class': 'h5fan-tempgrid' })),
 			E('div', { 'class': 'h5fan-tablewrap' }, [ this.monitorTable ])
 		]));
 	},
 
 	buildSystem: function() {
-		var pane = this.panes.system, fields = E('div', { 'class': 'h5fan-fields' });
+		var pane = this.panes.system, fields = E('div', { 'class': 'h5fan-form' });
 
 		[ 'temp_source', 'interval', 'hysteresis', 'down_delay', 'fail_pwm',
 			'curve_silent', 'curve_balanced', 'curve_performance' ].forEach(L.bind(function(key) {
@@ -1699,51 +2585,55 @@ return view.extend({
 		this.systemRows = E('div', { 'class': 'h5fan-rows' });
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
-			E('h3', {}, [ _('Sampling and safety') ]), fields
+			panelTitle(_('Sampling and safety'), 'settings'), fields
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span5' }, [
-			E('h3', {}, [ _('Effective values') ]),
+			panelTitle(_('Effective values'), 'layers'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
 				_('What the controller is using right now, after validation and clamping.')
 			]),
 			this.systemRows,
 			E('div', { 'class': 'h5fan-actions' }, [
-				E('button', {
-					'class': 'btn cbi-button-negative', type: 'button',
-					click: L.bind(this.confirmFactoryDefaults, this)
-				}, [ _('Restore all defaults') ])
+				buttonWithIcon('trash', _('Restore all defaults'), 'btn cbi-button-negative', L.bind(this.confirmFactoryDefaults, this))
 			])
 		]));
 	},
 
 	buildDiagnostics: function() {
 		var pane = this.panes.diagnostics;
-
 		this.diagRows = E('div', { 'class': 'h5fan-rows' });
 		this.protectRows = E('div', { 'class': 'h5fan-rows' });
-		this.issueBox = E('div', {}, [ E('p', { 'class': 'h5fan-empty' }, [ _('Loading…') ]) ]);
+		this.issueBox = E('div', { 'class': 'h5fan-rows' }, [ E('p', { 'class': 'h5fan-note' }, [ _('Loading…') ]) ]);
+		this.eventBody = E('tbody');
+
 		this.eventTable = E('table', { 'class': 'h5fan-table' }, [
-			E('tr', {}, [
-				E('th', {}, [ _('Time') ]), E('th', {}, [ _('Level') ]),
-				E('th', {}, [ _('Code') ]), E('th', {}, [ _('Message') ])
-			])
+			E('thead', {}, [
+				E('tr', {}, [
+					E('th', { scope: 'col' }, [ _('Time') ]),
+					E('th', { scope: 'col' }, [ _('Level') ]),
+					E('th', { scope: 'col' }, [ _('Code') ]),
+					E('th', { scope: 'col' }, [ _('Message') ])
+				])
+			]),
+			this.eventBody
 		]);
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span5' }, [
-			E('h3', {}, [ _('Controller') ]), this.diagRows
+			panelTitle(_('Controller'), 'cpu'), this.diagRows
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
-			E('h3', {}, [ _('Kernel protection') ]),
+			panelTitle(_('Kernel protection'), 'shield'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
 				_('Read-only view of the thermal zone, its governor and the trip points the firmware declares.')
 			]),
+			this.tripScale,
 			this.protectRows
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span5' }, [
-			E('h3', {}, [ _('Configuration check') ]),
+			panelTitle(_('Configuration check'), 'layers'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
 				_('Corrections the controller applied while reading the configuration file.')
 			]),
@@ -1751,17 +2641,16 @@ return view.extend({
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
-			E('h3', {}, [ _('Recent events') ]),
+			panelTitle(_('Recent events'), 'clock'),
 			E('div', { 'class': 'h5fan-tablewrap h5fan-events-wrap' }, [ this.eventTable ])
 		]));
 	},
 
-	/* -------------------------------------------------------------- render */
-
-	render: function() {
+render: function() {
 		var root = E('div', { 'class': 'h5fan' });
 
 		this.editorPoints = [];
+		this._syncingCurveRaw = false;
 
 		root.appendChild(this.styleNode());
 		root.appendChild(this.head());
@@ -1770,6 +2659,10 @@ return view.extend({
 		this.buildPanes().forEach(function(pane) {
 			root.appendChild(pane);
 		});
+
+		this.editingCurveKey = CURVE_OPTION[this.values.curve] || CURVE_OPTION.balanced;
+		this.editorFromSpec(this.values[this.editingCurveKey], true);
+		this.renderPresets();
 
 		this.tabId = this.restoreTab();
 		this.selectTab(this.tabId, false);
@@ -1787,6 +2680,7 @@ return view.extend({
 			}, this));
 		}, this), REFRESH_SECONDS);
 
+		this.rootNode = root;
 		return root;
 	},
 
@@ -1794,13 +2688,12 @@ return view.extend({
 		var key;
 
 		for (key in OPTIONS) {
-			if (this.values[key] === this.original[key] && this.widgetInput[key]) {
-				if (OPTIONS[key].kind === 'switch')
-					this.widgetInput[key].checked = this.values[key] === '1';
-				else
-					this.widgetInput[key].value = this.values[key];
+			if (this.values[key] === this.original[key]) {
+				this.syncWidget(key);
 			}
 		}
+
+		this.renderPresets();
 	},
 
 	refresh: function() {
@@ -1830,36 +2723,59 @@ return view.extend({
 
 	paintHead: function() {
 		var controller = this.controller(), tone = healthTone(controller.health);
+		var fan = this.fanState(), thermal = this.thermal(), settings = this.settings();
+		var live = known(fan.pwm_value) ? fan.pwm_value : fan.applied_pwm;
 
 		this.headHealth.textContent = healthName(controller.health);
-		this.headHealth.className = 'h5fan-health%s'.format(tone === 'ok' ? '' : ' is-%s'.format(tone));
+		this.headHealthPill.setAttribute('class', 'h5fan-health-pill is-%s'.format(tone));
+
+		if (this.headChips) {
+			clear(this.headChips);
+
+			var chips = [
+				{ icon: 'sliders', text: this.modeName(settings.mode) },
+				{ icon: 'thermo', text: formatTemp(this.status.control ? this.status.control.temp_c : null) },
+				{ icon: 'fan', text: known(live) ? String(percentOfPwm(live)) + '%' : '—' }
+			];
+			if (thermal.floor_pwm > 0)
+				chips.push({ icon: 'shield', text: '%s %d%%'.format(_('Kernel floor'), percentOfPwm(thermal.floor_pwm)) });
+
+			chips.forEach(function(chip) {
+				this.headChips.appendChild(E('span', { 'class': 'h5fan-chip' }, [ iconSvg(chip.icon), E('span', {}, [ chip.text ]) ]));
+			}, this);
+		}
 	},
 
 	paintError: function() {
 		if (!this.bannerNode)
 			return;
 
-		clear(this.bannerNode);
-
-		if (!this.fetchError) {
-			this.bannerNode.className = 'h5fan-banner';
+		if (this.bannerText && this.bannerText.parentNode === this.bannerNode || (this.bannerText && this.bannerText.parentNode)) {
+			this.bannerText.textContent = this.fetchError
+				? _('Reading the controller failed') + ': ' + this.fetchError + ' · ' + (this.status ? _('Showing the last successful reading.') : _('No data available yet.'))
+				: '';
+			this.bannerNode.setAttribute('class', this.fetchError ? 'h5fan-banner is-shown' : 'h5fan-banner');
 			return;
 		}
 
-		this.bannerNode.className = 'h5fan-banner is-shown';
+		clear(this.bannerNode);
+		if (!this.fetchError) {
+			this.bannerNode.setAttribute('class', 'h5fan-banner');
+			return;
+		}
+		this.bannerNode.setAttribute('class', 'h5fan-banner is-shown');
 		this.bannerNode.appendChild(E('strong', {}, [ _('Reading the controller failed') + ': ' + this.fetchError ]));
-		this.bannerNode.appendChild(E('div', {}, [ this.status
-			? _('Showing the last successful reading.')
-			: _('No data available yet.') ]));
+		this.bannerNode.appendChild(E('div', {}, [ this.status ? _('Showing the last successful reading.') : _('No data available yet.') ]));
 	},
 
 	paintLiveState: function() {
 		var fan = this.fanState(), thermal = this.thermal(), controller = this.controller();
-		var rows = [], applied = known(fan.applied_pwm) ? fan.applied_pwm : null;
+		var settings = this.settings(), rows = [];
+		var applied = known(fan.applied_pwm) ? fan.applied_pwm : null;
 		var live = known(fan.pwm_value) ? fan.pwm_value : applied;
 
 		rows.push([ _('Control reason'), textValue(reasonName(fan.reason)) ]);
-		rows.push([ _('Mode'), textValue(this.modeName(controller.settings ? controller.settings.mode : this.settings().mode)) ]);
+		rows.push([ _('Mode'), textValue(this.modeName(settings.mode)) ]);
 		rows.push([ _('Requested output'), textValue(known(fan.requested_pwm) ? '%d/255 · %d%%'.format(fan.requested_pwm, percentOfPwm(fan.requested_pwm)) : '\u2014') ]);
 		rows.push([ _('Target output'), textValue(known(fan.target_pwm) ? '%d/255 · %d%%'.format(fan.target_pwm, percentOfPwm(fan.target_pwm)) : '\u2014') ]);
 		rows.push([ _('Applied by controller'), textValue(known(applied) ? '%d/255 · %d%%'.format(applied, percentOfPwm(applied)) : '\u2014') ]);
@@ -1874,25 +2790,31 @@ return view.extend({
 		if (this.controlRows)
 			this.fillRows(this.controlRows, rows);
 
+		if (this.pwmStrip)
+			this.pwmStrip.h5update(fan);
+
 		if (this.charts) {
 			this.charts.fan.h5update(this.status);
 			this.charts.output.h5update(known(live) ? percentOfPwm(live) : null,
-				fan.kernel_floor_applied ? 'warn' : (known(live) ? 'ok' : 'idle'));
+				fan.kernel_floor_applied ? 'warn' : (known(live) ? 'ok' : 'idle'),
+				known(live) ? '%d / 255'.format(live) : _('No output reading'));
 			this.charts.target.h5update(known(fan.target_percent) ? fan.target_percent : null,
-				fan.kernel_floor_applied ? 'warn' : (known(fan.target_percent) ? 'ok' : 'idle'));
+				fan.kernel_floor_applied ? 'warn' : (known(fan.target_percent) ? 'ok' : 'idle'),
+				known(fan.target_pwm) ? '%d / 255'.format(fan.target_pwm) : (known(fan.target_percent) ? '—' : _('No output reading')));
 		}
 
 		if (this.stats) {
+			var shortPwm = fan.pwm_path ? String(fan.pwm_path).split('/').slice(-2).join('/') : 'pwm';
 			this.stats.requested.set(known(fan.requested_pwm) ? '%d%%'.format(percentOfPwm(fan.requested_pwm)) : '\u2014',
-				known(fan.requested_pwm) ? '%d/255'.format(fan.requested_pwm) : _('Unavailable'));
+				known(fan.requested_pwm) ? '%d/255' .format(fan.requested_pwm) : _('Unavailable'));
 			this.stats.actual.set(known(live) ? '%d%%'.format(percentOfPwm(live)) : '\u2014',
-				known(live) ? _('read back from %s').format(fan.pwm_path || 'pwm1') : _('Unavailable'));
+				known(live) ? shortPwm : _('Unavailable'), fan.kernel_floor_applied ? 'warn' : null);
 			this.stats.floor.set(known(thermal.floor_pwm) ? '%d%%'.format(percentOfPwm(thermal.floor_pwm)) : '\u2014',
-				thermal.basis || '', thermal.floor_pwm > 0 ? 'warn' : null);
+				thermal.floor_pwm > 0 ? _('Raised by the kernel floor') : _('not used'), thermal.floor_pwm > 0 ? 'warn' : null);
 			this.stats.reason.set(reasonName(fan.reason), controller.result ? _('result: %s').format(controller.result) : '');
-			this.stats.control.set(known(this.status.control.temp_c) ? formatTemp(this.status.control.temp_c) : '\u2014',
-				this.status.control.sensor_label || _('No valid sensor'),
-				known(this.status.control.temp_c) ? null : 'warn');
+			this.stats.control.set(known(this.status.control && this.status.control.temp_c) ? formatTemp(this.status.control.temp_c) : '\u2014',
+				(this.status.control && this.status.control.sensor_label) || _('No valid sensor'),
+				known(this.status.control && this.status.control.temp_c) ? null : 'warn');
 		}
 	},
 
@@ -1920,11 +2842,8 @@ return view.extend({
 			badges.push({ text: _('cached snapshot') });
 
 		clear(this.overviewBadges);
-
 		badges.forEach(function(badge) {
-			this.overviewBadges.appendChild(E('span', {
-				'class': 'h5fan-badge%s'.format(badge.tone ? ' is-%s'.format(badge.tone) : '')
-			}, [ badge.text ]));
+			this.overviewBadges.appendChild(tag(badge.text, badge.tone || 'info'));
 		}, this);
 
 		rows.push([ _('Snapshot age'), textValue(known(controller.state_age_s) ? formatAge(controller.state_age_s) : _('Never'),
@@ -1940,32 +2859,33 @@ return view.extend({
 
 	paintMonitor: function() {
 		var sensors = (this.status && this.status.sensors) || [];
+		var byId = {}, ordered = [];
+
+		sensors.forEach(function(reading) { byId[reading.id] = reading; });
+		SENSOR_SLOTS.forEach(function(slot) {
+			ordered.push(byId[slot.id] || { id: slot.id, title: _(slot.title), status: 'missing', valid: false });
+		});
 
 		(this.allBars || []).forEach(L.bind(function(bar) {
-			var reading = null, i;
-
-			for (i = 0; i < sensors.length; i++) {
-				if (sensors[i].id === bar.id)
-					reading = sensors[i];
-			}
-
-			bar.chart.h5update(reading);
+			bar.chart.h5update(byId[bar.id] || null);
 		}, this));
 
-		if (!this.monitorTable)
+		if (!this.monitorBody)
 			return;
 
-		while (this.monitorTable.children.length > 1)
-			this.monitorTable.removeChild(this.monitorTable.lastChild);
+		clear(this.monitorBody);
 
-		sensors.forEach(function(reading) {
-			var tone = reading.valid ? 'ok' : (reading.status === 'missing' ? null : 'warn');
+		ordered.forEach(function(reading) {
+			var has = (reading.valid || reading.status === 'ok' || reading.status === 'valid') && known(reading.value_c);
+			var slot = SENSOR_SLOTS.filter(function(s) { return s.id === reading.id; })[0] || SENSOR_SLOTS[0];
+			var bandTone = has ? sensorBandTone(Number(reading.value_c), slot.band) : 'muted';
+			var tagTone = has ? (bandTone === 'ok' ? 'ok' : (bandTone === 'watch' ? 'warn' : 'fail')) : (reading.status === 'missing' ? 'muted' : 'warn');
 
-			this.monitorTable.appendChild(E('tr', {}, [
-				E('td', {}, [ _(reading.title || reading.id) ]),
-				E('td', {}, [ reading.valid ? formatTemp(reading.value_c) : _('Unknown') ]),
-				E('td', {}, [ tag(_(stateName(reading.status)), tone) ]),
-				E('td', {}, [ dash(reading.source) ]),
+			this.monitorBody.appendChild(E('tr', {}, [
+				E('td', {}, [ _(reading.title || slot.title || reading.id) ]),
+				E('td', {}, [ has ? formatTemp(reading.value_c) : _('Unknown') ]),
+				E('td', {}, [ tag(_(stateName(reading.status)), tagTone === 'muted' ? null : tagTone) ]),
+				E('td', { 'class': 'h5fan-hide-sm' }, [ dash(reading.source) ]),
 				E('td', {}, [ formatAge(reading.age_s) ]),
 				E('td', {}, [ reading.error || dash(reading.label) ])
 			]));
@@ -1973,14 +2893,13 @@ return view.extend({
 	},
 
 	paintSystem: function() {
-		var settings = this.settings(), rows = [], fan = this.fanState();
+		var settings = this.settings(), rows = [];
 
 		if (!this.systemRows)
 			return;
 
 		[ 'interval', 'hysteresis', 'down_delay', 'start_pwm', 'start_boost_ms', 'fail_pwm' ].forEach(L.bind(function(key) {
 			var spec = OPTIONS[key];
-			this.validateOption(key, false);
 			rows.push([ _('Saved %s').format(_(spec.label)), textValue('%s %s'.format(dash(settings[key]), spec.unit || '')) ]);
 		}, this));
 
@@ -1995,6 +2914,8 @@ return view.extend({
 	paintDiagnostics: function() {
 		var controller = this.controller(), thermal = this.thermal(), protections = this.protections();
 		var paths = this.status.paths || {}, rows = [];
+		var cpuReading = this.sensorById('cpu');
+		var moduleReading = this.sensorById('module');
 
 		if (!this.diagRows)
 			return;
@@ -2007,6 +2928,16 @@ return view.extend({
 		rows.push([ _('Status source'), textValue(this.status.sample_mode === 'live' ? _('live sample') : _('published snapshot')) ]);
 		rows.push([ _('Legacy policy record'), textValue(thermal.legacy_policy_pending
 			? _('waiting to be restored') : _('none'), thermal.legacy_policy_pending ? 'warn' : null) ]);
+
+		[
+			[ _('Configuration file'), paths.uci_config ],
+			[ _('Module temperature cache'), moduleReading && moduleReading.path ],
+			[ _('State file'), paths.state ],
+			[ _('Event journal'), paths.event_log ],
+			[ _('Lock directory'), paths.lock_dir ]
+		].forEach(function(pair) {
+			rows.push([ pair[0], textValue(dash(pair[1])) ]);
+		});
 
 		this.fillRows(this.diagRows, rows);
 
@@ -2024,16 +2955,21 @@ return view.extend({
 			[ _('Floor basis'), textValue(dash(thermal.basis)) ]
 		]);
 
+		if (this.tripScale)
+			this.tripScale.h5update(protections,
+				cpuReading && cpuReading.valid && known(cpuReading.value_c) ? Number(cpuReading.value_c) : null,
+				this.status.control && known(this.status.control.temp_c) ? Number(this.status.control.temp_c) : null);
+
 		if (protections.warnings && protections.warnings.length) {
-			protections.warnings.forEach(L.bind(function(warning) {
+			protections.warnings.forEach(function(warning) {
 				this.protectRows.appendChild(E('p', { 'class': 'h5fan-note is-warn' }, [ warning ]));
-			}, this));
+			}, this);
 		}
 
 		clear(this.issueBox);
 
 		if (!(this.settings().issues || []).length)
-			this.issueBox.appendChild(E('p', { 'class': 'h5fan-empty' }, [ _('The configuration was accepted as-is.') ]));
+			this.issueBox.appendChild(E('p', { 'class': 'h5fan-note' }, [ _('The configuration was accepted as-is.') ]));
 		else
 			(this.settings().issues || []).forEach(function(issue) {
 				this.issueBox.appendChild(E('p', { 'class': 'h5fan-note is-warn' }, [
@@ -2041,32 +2977,24 @@ return view.extend({
 				]));
 			}, this);
 
-		while (this.eventTable.children.length > 1)
-			this.eventTable.removeChild(this.eventTable.lastChild);
+		if (this.eventBody) {
+			clear(this.eventBody);
 
-		if (!(this.status.events || []).length) {
-			this.eventTable.appendChild(E('tr', {}, [
-				E('td', { colspan: '4', 'class': 'h5fan-empty' }, [ _('No events recorded yet') ])
-			]));
+			if (!(this.status.events || []).length) {
+				this.eventBody.appendChild(E('tr', {}, [
+					E('td', { colspan: '4', 'class': 'h5fan-empty' }, [ _('No events recorded yet') ])
+				]));
+			}
+
+			(this.status.events || []).slice(0, 40).forEach(function(event) {
+				this.eventBody.appendChild(E('tr', {}, [
+					E('td', {}, [ formatClock(event.ts) ]),
+					E('td', {}, [ tag(event.level, event.level === 'error' ? 'fail' : (event.level === 'warn' ? 'warn' : 'ok')) ]),
+					E('td', {}, [ dash(event.code) ]),
+					E('td', {}, [ dash(event.message) ])
+				]));
+			}, this);
 		}
-
-		(this.status.events || []).slice(0, 40).forEach(function(event) {
-			this.eventTable.appendChild(E('tr', {}, [
-				E('td', {}, [ formatClock(event.ts) ]),
-				E('td', {}, [ tag(event.level, event.level === 'error' ? 'fail' : (event.level === 'warn' ? 'warn' : 'ok')) ]),
-				E('td', {}, [ dash(event.code) ]),
-				E('td', {}, [ dash(event.message) ])
-			]));
-		}, this);
-
-		[
-			[ _('Configuration file'), paths.uci_config ],
-			[ _('State file'), paths.state ],
-			[ _('Event journal'), paths.event_log ],
-			[ _('Lock directory'), paths.lock_dir ]
-		].forEach(L.bind(function(pair) {
-			this.diagRows.appendChild(row(pair[0], textValue(dash(pair[1]))));
-		}, this));
 	},
 
 	criticalTripText: function(protections) {
@@ -2113,155 +3041,269 @@ return view.extend({
 
 	/* ------------------------------------------------------- curve editor */
 
+	/* Build the radio inputs once; subsequent paints only toggle state/classes. */
 	renderPresets: function() {
-		var seg = document.getElementById('h5fan-preset-seg');
+		var seg = this.presetSeg || (typeof document !== 'undefined' && document.getElementById ? document.getElementById('h5fan-preset-seg') : null);
 
 		if (!seg)
 			return;
 
-		clear(seg);
+		if (!this.presetBuilt) {
+			this.presetItems = [];
+			(OPTIONS.curve.choices || []).forEach(L.bind(function(choice) {
+				var input = E('input', { type: 'radio', name: 'h5fan-preset', value: choice[0] });
+				var label = E('label', { 'class': 'h5fan-preset-item' }, [
+					input,
+					E('span', {}, [ _(choice[1]) ])
+				]);
 
-		(OPTIONS.curve.choices || []).forEach(L.bind(function(choice) {
-			var input = E('input', {
-				type: 'radio', name: 'h5fan-preset', value: choice[0]
-			});
+				input.addEventListener('change', L.bind(function() {
+					if (!input.checked)
+						return;
 
-			input.checked = this.values.curve === choice[0];
-			input.addEventListener('change', L.bind(function() {
-				this.values.curve = choice[0];
-				this.syncWidget('curve');
-				this.afterChange('curve');
+					this.values.curve = choice[0];
+					this.editingCurveKey = CURVE_OPTION[choice[0]] || 'curve_custom';
+					this.syncWidget('curve');
+					this.syncWidget('mode');
+
+					/* Load the chosen profile's points so editor and chart show the same line. */
+					var profileSpec = this.values[this.editingCurveKey];
+					if (parseCurve(profileSpec).error)
+						profileSpec = OPTIONS[this.editingCurveKey].def;
+
+					this.editorFromSpec(profileSpec, false);
+					this.validateOption('curve', true);
+					this.markDirty();
+				}, this));
+
+				seg.appendChild(label);
+				this.presetItems.push({ choice: choice, input: input, label: label });
 			}, this));
 
-			seg.appendChild(E('label', { 'class': this.values.curve === choice[0] ? 'is-on' : null }, [
-				input, _(choice[1])
-			]));
-		}, this));
+			this.presetBuilt = true;
+		}
+
+		(this.presetItems || []).forEach(function(item) {
+			var active = this.values.curve === item.choice[0];
+			item.input.checked = active;
+			item.label.className = active ? 'h5fan-preset-item is-on' : 'h5fan-preset-item';
+			item.label.setAttribute('class', item.label.className);
+		}, this);
 	},
 
 	syncWidget: function(key) {
-		var input = this.widgetInput[key];
+		var input = this.widgetInput && this.widgetInput[key];
+		var spec = OPTIONS[key];
 
-		if (!input)
-			return;
+		if (input && spec) {
+			if (spec.kind === 'switch')
+				input.checked = this.values[key] === '1';
+			else
+				input.value = this.values[key];
+		}
 
-		if (OPTIONS[key].kind === 'switch')
-			input.checked = this.values[key] === '1';
-		else
-			input.value = this.values[key];
+		if (this.switchLabels && this.switchLabels[key])
+			this.switchLabels[key].textContent = this.values[key] === '1' ? _('Enabled') : _('Disabled');
 
-		if (this.widgetRange && this.widgetRange[key])
-			this.widgetRange[key].value = this.values[key];
+		if (this.sliderLabels && this.sliderLabels[key]) {
+			var n = num(this.values[key]);
+			this.sliderLabels[key].textContent = n === null ? String(this.values[key] || '') : String(n) + ' · ' + percentOfPwm(n) + '%';
+		}
+
+		if (key === 'curve')
+			this.renderPresets();
 	},
 
-	editorFromSpec: function(spec) {
+	editorFromSpec: function(spec, skipCommit) {
 		this.editorPoints = parseCurve(spec).points.map(function(point) {
 			return { temp: point.temp, percent: point.percent };
 		});
 
-		if (!this.editorPoints.length) {
-			this.editorPoints = OPTIONS.curve_custom.def.split(',').map(function(pair) {
-				var parts = pair.split(':');
-				return { temp: parseInt(parts[0], 10), percent: parseInt(parts[1], 10) };
+		if (this.editorPoints.length < 2) {
+			this.editorPoints = parseCurve(OPTIONS.curve_custom.def).points.map(function(point) {
+				return { temp: point.temp, percent: point.percent };
 			});
 		}
 
-		this.renderNodes();
+		this.renderNodes(skipCommit === true);
 	},
 
-	renderNodes: function() {
+	renderNodes: function(skipCommit) {
 		if (!this.nodeList)
 			return;
 
 		clear(this.nodeList);
 
 		this.editorPoints.forEach(L.bind(function(point, index) {
-			var temp = E('input', {
-				type: 'number', 'class': 'cbi-input-text', min: '0', max: '150', step: '1', value: String(point.temp)
+			var tempInput = E('input', {
+				type: 'number', 'class': 'h5fan-node-input cbi-input-text', min: '0', max: '150', step: '1',
+				'aria-label': '%s #%d'.format(_('Temperature °C'), index + 1)
 			});
-			var percent = E('input', {
-				type: 'number', 'class': 'cbi-input-text', min: '0', max: '100', step: '1', value: String(point.percent)
+			var percentInput = E('input', {
+				type: 'number', 'class': 'h5fan-node-input cbi-input-text', min: '0', max: '100', step: '1',
+				'aria-label': '%s #%d'.format(_('Output %'), index + 1)
 			});
+			tempInput.value = point.temp === null || point.temp === undefined ? '' : String(point.temp);
+			percentInput.value = point.percent === null || point.percent === undefined ? '' : String(point.percent);
 
-			temp.addEventListener('input', L.bind(function(ev) {
+			tempInput.addEventListener('input', function(ev) {
 				this.editorPoints[index].temp = num(ev.target.value);
 				this.commitNodes();
-			}, this));
-			percent.addEventListener('input', L.bind(function(ev) {
+			}.bind(this));
+			percentInput.addEventListener('input', function(ev) {
 				this.editorPoints[index].percent = num(ev.target.value);
 				this.commitNodes();
+			}.bind(this));
+
+			var delButton = E('button', {
+				'class': 'h5fan-icon-btn', type: 'button',
+				'aria-label': _('Delete point')
+			}, [ iconSvg('trash') ]);
+			var tooFew = this.editorPoints.length <= 2;
+			delButton.disabled = tooFew;
+			if (tooFew)
+				delButton.setAttribute('disabled', 'disabled');
+
+			delButton.addEventListener('click', L.bind(function() {
+				if (this.editorPoints.length <= 2)
+					return;
+				this.editorPoints.splice(index, 1);
+				this.renderNodes(false);
 			}, this));
 
-			this.nodeList.appendChild(E('div', { 'class': 'h5fan-noderow' }, [
-				E('label', {}, [ _('Temperature °C'), temp ]),
-				E('label', {}, [ _('Output %'), percent ]),
-				E('button', {
-					'class': 'btn cbi-button-negative', type: 'button',
-					'aria-label': _('Delete point'),
-					click: L.bind(function() {
-						this.editorPoints.splice(index, 1);
-						this.commitNodes();
-						this.renderNodes();
-					}, this)
-				}, [ '\u00d7' ])
+			this.nodeList.appendChild(E('div', { 'class': 'h5fan-node-row' }, [
+				E('span', { 'class': 'h5fan-node-idx' }, [ String(index + 1) ]),
+				tempInput,
+				percentInput,
+				delButton
 			]));
 		}, this));
 
-		this.commitNodes();
+		if (this.removeLastButton) {
+			this.removeLastButton.disabled = this.editorPoints.length <= 2;
+			if (this.removeLastButton.disabled)
+				this.removeLastButton.setAttribute('disabled', 'disabled');
+			else
+				if (this.removeLastButton.removeAttribute) this.removeLastButton.removeAttribute('disabled');
+		}
+
+		if (this.addPointButton) {
+			this.addPointButton.disabled = this.editorPoints.length >= 32;
+			if (this.addPointButton.disabled)
+				this.addPointButton.setAttribute('disabled', 'disabled');
+			else
+				if (this.addPointButton.removeAttribute) this.addPointButton.removeAttribute('disabled');
+		}
+
+		if (!skipCommit)
+			this.commitNodes();
+	},
+
+	addCurvePoint: function() {
+		if (this.editorPoints.length >= 32)
+			return;
+
+		var used = {}, sortedTemps = this.editorPoints
+			.map(function(point) { return num(point.temp); })
+			.filter(function(value) { return value !== null && value >= 0 && value <= 150; })
+			.sort(function(a, b) { return a - b; });
+		var i;
+		for (i = 0; i < sortedTemps.length; i++)
+			used[sortedTemps[i]] = true;
+
+		/* Pick the midpoint of the widest temperature gap for a natural insertion. */
+		var bestTemp = null, bestGap = 0;
+		for (i = 1; i < sortedTemps.length; i++) {
+			var gap = sortedTemps[i] - sortedTemps[i - 1];
+			if (gap > bestGap) {
+				bestGap = gap;
+				bestTemp = Math.floor((sortedTemps[i] + sortedTemps[i - 1]) / 2);
+			}
+		}
+
+		if (bestTemp === null || used[bestTemp]) {
+			bestTemp = null;
+			for (var candidate = 0; candidate <= 150; candidate++) {
+				if (!used[candidate]) {
+					bestTemp = candidate;
+					break;
+				}
+			}
+		}
+
+		if (bestTemp === null)
+			return;
+
+		var parsed = parseCurve(this.values[this.editingCurveKey || 'curve_custom'] || '');
+		var atPercent = curvePercentAt(parsed.points, bestTemp);
+		this.editorPoints.push({ temp: bestTemp, percent: atPercent === null ? 50 : Math.round(atPercent) });
+		this.editorPoints.sort(function(a, b) { return (a.temp || 0) - (b.temp || 0); });
+		this.renderNodes(false);
+	},
+
+	removeLastPoint: function() {
+		if (this.editorPoints.length <= 2)
+			return;
+
+		this.editorPoints.pop();
+		this.renderNodes(false);
 	},
 
 	commitNodes: function() {
-		var sorted = this.editorPoints.filter(function(point) {
-			return known(point.temp) && known(point.percent);
-		}).sort(function(a, b) {
-			return a.temp - b.temp;
+		var key = this.editingCurveKey || 'curve_custom';
+		var parts = this.editorPoints.map(function(point) {
+			var t = (point.temp === null || point.temp === undefined) ? '' : String(point.temp);
+			var p = (point.percent === null || point.percent === undefined) ? '' : String(point.percent);
+			return t + ':' + p;
 		});
-		var spec = sorted.map(function(point) {
-			return '%d:%d'.format(point.temp, point.percent);
-		}).join(',');
+		var spec = parts.join(',');
 		var parsed = parseCurve(spec);
 
-		this.nodeError.textContent = parsed.error || '';
+		this.values[key] = spec;
+		if (this.widgetInput[key])
+			this.widgetInput[key].value = spec;
 
-		if (!parsed.error || spec === '') {
-			this.values.curve_custom = spec;
-			this.syncWidget('curve_custom');
-			this.validateOption('curve_custom', true);
-			this.markDirty();
+		this.validateOption(key, true);
+		if (this.nodeError) {
+			this.nodeError.textContent = parsed.error || '';
+			this.nodeError.hidden = !parsed.error;
+			if (!parsed.error && this.nodeError.removeAttribute) this.nodeError.removeAttribute('hidden');
 		}
 
+		this.markDirty();
 		this.syncCurvePreview();
 	},
 
 	syncCurvePreview: function() {
-		var settings = this.settings(), fan = this.fanState(), key, spec;
-
-		if (!this.charts)
+		if (!this.charts || !this.charts.curve)
 			return;
 
-		/* Draw the curve that would be effective with the draft values, using
-		 * the same profile-to-option mapping the controller applies. */
-		key = CURVE_OPTION[this.values.curve] || CURVE_OPTION.balanced;
-		spec = known(this.values[key]) && this.values[key] !== ''
-			? this.values[key]
-			: (settings[key] || settings.curve_data || OPTIONS[key].def);
+		var key = this.editingCurveKey || CURVE_OPTION[this.values.curve] || CURVE_OPTION.balanced;
+		var spec = known(this.values[key]) ? this.values[key] : (OPTIONS[key] ? OPTIONS[key].def : '');
+		var profileNames = { curve_silent: 'silent', curve_balanced: 'balanced', curve_performance: 'performance', curve_custom: 'custom' };
+		var labelText = profileNames[key] ? this.profileName(profileNames[key]) : this.profileName('custom');
+
+		if (this.curveEditorTitle)
+			this.curveEditorTitle.textContent = '%s · %s'.format(labelText, _('Curve nodes'));
+
+		if (this.rawCurveInput && (!document || document.activeElement !== this.rawCurveInput))
+			this.rawCurveInput.value = spec;
 
 		this.drawCurve(spec);
 	},
 
 	drawCurve: function(spec) {
-		var points = parseCurve(spec), fan = this.fanState();
+		var parsed = parseCurve(spec), fan = this.fanState(), control = this.status ? this.status.control : null;
 
 		this.charts.curve.h5update({
-			points: points.points,
-			error: points.error,
-			control: this.status ? this.status.control : null,
+			points: parsed.points,
+			error: parsed.error,
+			spec: spec,
+			control: control,
 			targetPercent: known(fan.target_percent) ? fan.target_percent : null,
 			floorPercent: known(this.thermal().floor_percent) ? this.thermal().floor_percent : null
 		});
 	},
-
-	/* ---------------------------------------------------------- save paths */
 
 	confirmRestart: function() {
 		return this.confirm(_('Restart the fan control service? The fan keeps its current output while the service restarts.'))
@@ -2301,7 +3343,7 @@ return view.extend({
 	},
 
 	resetCustomCurve: function() {
-		this.editorFromSpec(OPTIONS.curve_custom.def);
+		this.editorFromSpec((OPTIONS[this.editingCurveKey] || OPTIONS.curve_custom).def);
 		this.notify(_('The default custom curve was loaded into the editor. Save to store it.'), 'info');
 	},
 

@@ -303,6 +303,29 @@ const zh = {
 	'user_space in use': '正处于 user_space',
 	'waiting to be restored': '待恢复',
 	'yes (PID %s)': '是（PID %s）',
+	"Applied output": '实际输出',
+	"Control curve": '控制曲线',
+	"Critical band": '危急区间',
+	"Disabled": '已禁用',
+	"Holding": '降速保持中',
+	"Hot band": '高温区间',
+	"Live controller snapshot and thermal protection": '实时控制器快照与散热保护',
+	"Module temperature cache": '模组温度缓存',
+	"No curve points": '暂无曲线节点',
+	"Normal": '正常区间',
+	"Requested · Target · Applied · Floor": '请求 · 目标 · 实际 · 内核下限',
+	"Stale": '已过期',
+	"The line is sampled once per degree with the same integer arithmetic the controller uses. Hover or touch the chart to inspect any point.": '曲线按每 1 °C 采样，使用与控制器一致的整数运算；悬停或触摸图表可查看任意温度点的输出。',
+	"Trip": '触发点',
+	"Watch band": '关注区间',
+	"Changes staged. Apply or discard them with the unsaved-changes indicator.": '更改已暂存。请通过未保存更改提示来应用或放弃。',
+	"Error": '错误',
+	"Failsafe": '失效保护',
+	"Floor %d%%": '下限 %d%%',
+	"Stopped": '已停转',
+	"Target %d%%": '目标 %d%%',
+	"Curve nodes": '曲线节点',
+	"Curve points": '原始曲线数据',
 };
 
 function msgidsFromView() {
@@ -330,7 +353,7 @@ function main() {
 
 	/* A complete header keeps msgfmt and LuCI's i18n tooling quiet. */
 	const header = [
-		'Project-Id-Version: luci-app-h5000m-fancontrol 3.0.0',
+		'Project-Id-Version: luci-app-h5000m-fancontrol 3.3.0',
 		'POT-Creation-Date: 2026-10-25 12:00+0800',
 		'PO-Revision-Date: 2026-10-25 12:00+0800',
 		'Last-Translator: \n',

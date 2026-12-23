@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: luci-app-h5000m-fancontrol 3.2.0\n"
+"Project-Id-Version: luci-app-h5000m-fancontrol 3.3.0\n"
 "POT-Creation-Date: 2026-10-25 12:00+0800\n"
 "PO-Revision-Date: 2026-10-25 12:00+0800\n"
 "Last-Translator: \n\n"
@@ -13,9 +13,6 @@ msgstr ""
 
 msgid "%1$s = %2$s: %3$s (using %4$s)"
 msgstr "%1$s = %2$s：%3$s（已改用 %4$s）"
-
-msgid "%1$s at %2$s gives %3$d%% output"
-msgstr "%1$s 在 %2$s 时输出 %3$d%%"
 
 msgid "%1$s must be a whole number between %2$s and %3$s."
 msgstr "%1$s 必须是 %2$s 到 %3$s 之间的整数。"
@@ -32,20 +29,17 @@ msgstr "%s °C"
 msgid "%s · raised by the kernel floor"
 msgstr "%s · 已被内核下限抬高"
 
-msgid "0 is stopped, 255 is full speed."
-msgstr "0 为停转，255 为全速。"
-
 msgid "5G modem"
 msgstr "5G 模组"
 
 msgid "Add point"
 msgstr "添加节点"
 
-msgid "Allowed"
-msgstr "取值范围"
-
 msgid "Applied by controller"
 msgstr "控制器已输出"
+
+msgid "Applied output"
+msgstr "实际输出"
 
 msgid "Apply now"
 msgstr "立即应用"
@@ -73,13 +67,6 @@ msgstr "均衡"
 msgid "Balanced curve"
 msgstr "均衡曲线"
 
-msgid ""
-"Balances cooling against noise without touching the kernel CPU throttling, hot or critical protection."
-msgstr "在散热与噪音之间取得平衡，同时不影响内核的 CPU 降频、高温及 critical 过热保护。"
-
-msgid "Blue dashed: target output"
-msgstr "蓝色虚线：目标输出"
-
 msgid "CPU"
 msgstr "CPU"
 
@@ -91,6 +78,10 @@ msgstr "CPU 降频设备"
 
 msgid "Cancel"
 msgstr "取消"
+
+msgid ""
+"Changes staged. Apply or discard them with the unsaved-changes indicator."
+msgstr "更改已暂存。请通过未保存更改提示来应用或放弃。"
 
 msgid "Choose enabled or disabled."
 msgstr "请选择启用或禁用。"
@@ -108,14 +99,14 @@ msgstr "配置检查"
 msgid "Configuration file"
 msgstr "配置文件"
 
-msgid "Configuration unchanged; one control cycle ran."
-msgstr "配置未变化；已执行一个控制周期。"
-
 msgid "Consecutive failures"
 msgstr "连续失败次数"
 
 msgid "Continue"
 msgstr "继续"
+
+msgid "Control curve"
+msgstr "控制曲线"
 
 msgid "Control reason"
 msgstr "控制归因"
@@ -147,6 +138,9 @@ msgstr "风扇曲线"
 msgid "Corrections the controller applied while reading the configuration file."
 msgstr "控制器读取配置文件时所做的修正。"
 
+msgid "Critical band"
+msgstr "危急区间"
+
 msgid "Critical trip"
 msgstr "critical 触发点"
 
@@ -156,8 +150,11 @@ msgstr "曲线失效保护"
 msgid "Curve invalid"
 msgstr "曲线无效"
 
-msgid "Curve unavailable: %s"
-msgstr "曲线不可用：%s"
+msgid "Curve nodes"
+msgstr "曲线节点"
+
+msgid "Curve points"
+msgstr "原始曲线数据"
 
 msgid "Curve: %s"
 msgstr "曲线：%s"
@@ -167,9 +164,6 @@ msgstr "自定义"
 
 msgid "Custom curve"
 msgstr "自定义曲线"
-
-msgid "Custom curve points"
-msgstr "自定义曲线节点"
 
 msgid "Cycles"
 msgstr "控制周期数"
@@ -185,6 +179,9 @@ msgstr "详细说明"
 
 msgid "Diagnostics"
 msgstr "诊断与日志"
+
+msgid "Disabled"
+msgstr "已禁用"
 
 msgid ""
 "Editing here only changes the page. Use Save to store it, and the chart updates live."
@@ -202,6 +199,9 @@ msgstr "启用增强控制器"
 msgid "Enabled"
 msgstr "已启用"
 
+msgid "Error"
+msgstr "错误"
+
 msgid "Ethernet PHY"
 msgstr "以太网 PHY"
 
@@ -209,15 +209,11 @@ msgid "Event journal"
 msgstr "事件日志"
 
 msgid ""
-"Every point on the line is the output the controller applies at that temperature."
-msgstr "线上每一点都是控制器在该温度下实际施加的输出。"
-
-msgid ""
 "Extra degrees applied when slowing down, so the fan does not oscillate around a curve point."
 msgstr "降速时额外叠加的温度，避免风扇在曲线拐点附近反复波动。"
 
-msgid "Failsafe cooling"
-msgstr "失效保护散热"
+msgid "Failsafe"
+msgstr "失效保护"
 
 msgid "Failsafe cooling active"
 msgstr "失效保护散热中"
@@ -252,6 +248,9 @@ msgstr "风扇输出 %1$s，%2$s"
 msgid "Fan ownership"
 msgstr "风扇控制权"
 
+msgid "Floor %d%%"
+msgstr "下限 %d%%"
+
 msgid "Floor basis"
 msgstr "下限依据"
 
@@ -268,8 +267,14 @@ msgid ""
 "Hold the current output this long before slowing down. Speed-ups stay immediate."
 msgstr "降速前先维持当前输出这么长时间；提速始终立即生效。"
 
+msgid "Holding"
+msgstr "降速保持中"
+
 msgid "Holding output before slowing down"
 msgstr "降速前维持输出"
+
+msgid "Hot band"
+msgstr "高温区间"
 
 msgid "Hottest valid sensor"
 msgstr "最高有效传感器"
@@ -310,6 +315,9 @@ msgstr "历史策略记录"
 msgid "Level"
 msgstr "级别"
 
+msgid "Live controller snapshot and thermal protection"
+msgstr "实时控制器快照与散热保护"
+
 msgid "Live output"
 msgstr "实时输出"
 
@@ -336,9 +344,6 @@ msgstr "手动输出低于 80/255 时，带载下风扇常常无法维持转动�
 msgid "Manual request"
 msgstr "手动请求"
 
-msgid "Marker: current control temperature"
-msgstr "标记：当前控制温度"
-
 msgid "Message"
 msgstr "内容"
 
@@ -347,6 +352,9 @@ msgstr "模式"
 
 msgid "Mode: %s"
 msgstr "模式：%s"
+
+msgid "Module temperature cache"
+msgstr "模组温度缓存"
 
 msgid ""
 "Native thermal and hwmon readings win; the vendor radio query is only a bounded fallback. The colour bands are this project’s own reference ranges, not a vendor specification."
@@ -361,6 +369,9 @@ msgstr "尚无采样"
 msgid "No changes to save."
 msgstr "没有需要保存的更改。"
 
+msgid "No curve points"
+msgstr "暂无曲线节点"
+
 msgid "No cycle published yet"
 msgstr "尚未发布控制周期"
 
@@ -370,14 +381,14 @@ msgstr "暂时还没有数据。"
 msgid "No events recorded yet"
 msgstr "暂无事件记录"
 
-msgid "No feedback"
-msgstr "无转速反馈"
-
 msgid "No output reading"
 msgstr "无输出读数"
 
 msgid "No valid sensor"
 msgstr "无有效传感器"
+
+msgid "Normal"
+msgstr "正常区间"
 
 msgid "Nothing was saved. Please correct:"
 msgstr "未保存任何更改，请先修正："
@@ -390,9 +401,6 @@ msgstr "运行模式"
 
 msgid "Output %"
 msgstr "输出百分比"
-
-msgid "Output %d%%"
-msgstr "输出 %d%%"
 
 msgid "Outputs"
 msgstr "输出"
@@ -443,9 +451,6 @@ msgstr "读取控制器失败"
 msgid "Recent events"
 msgstr "最近事件"
 
-msgid "Red dashed: kernel safety floor"
-msgstr "红色虚线：内核安全下限"
-
 msgid "Refresh"
 msgstr "刷新"
 
@@ -455,14 +460,14 @@ msgstr "寄存器回读"
 msgid "Remove last"
 msgstr "删除末尾节点"
 
-msgid "Reported by the tachometer"
-msgstr "来自测速风扇脚"
-
 msgid "Requested"
 msgstr "请求输出"
 
 msgid "Requested output"
 msgstr "请求输出"
+
+msgid "Requested · Target · Applied · Floor"
+msgstr "请求 · 目标 · 实际 · 内核下限"
 
 msgid "Restart service"
 msgstr "重启服务"
@@ -484,9 +489,6 @@ msgstr "把所有选项恢复为软件包出厂值？保存之前不会写入任
 msgid "Result"
 msgstr "结果"
 
-msgid "Revert"
-msgstr "撤销更改"
-
 msgid "Running"
 msgstr "运行中"
 
@@ -498,12 +500,6 @@ msgstr "采样与安全"
 
 msgid "Sampling interval"
 msgstr "采样间隔"
-
-msgid "Save"
-msgstr "保存"
-
-msgid "Save & Apply"
-msgstr "保存并应用"
 
 msgid "Saved %s"
 msgstr "已保存%s"
@@ -547,16 +543,6 @@ msgstr "设为 0 即关闭启动助推。"
 msgid "Settings"
 msgstr "系统设置"
 
-msgid "Settings saved and applied."
-msgstr "设置已保存并应用。"
-
-msgid ""
-"Settings saved. The controller picks them up within one control interval."
-msgstr "设置已保存，控制器会在一个采样周期内生效。"
-
-msgid "Settings saved; no control-relevant value changed."
-msgstr "设置已保存；没有影响控制的取值变化。"
-
 msgid "Short high pulse written only when the fan is standing still."
 msgstr "仅在风扇静止时写入的短促高电平启动脉冲。"
 
@@ -566,9 +552,6 @@ msgstr "当前显示的是最近一次成功读取的数据。"
 msgid "Snapshot age"
 msgstr "快照时效"
 
-msgid "Solid green: the control function"
-msgstr "绿色实线：控制函数"
-
 msgid "Source"
 msgstr "来源"
 
@@ -577,6 +560,9 @@ msgstr "降速延迟"
 
 msgid "Spin-down hold"
 msgstr "降速保持"
+
+msgid "Stale"
+msgstr "已过期"
 
 msgid "Startup boost"
 msgstr "启动助推"
@@ -602,14 +588,14 @@ msgstr "状态已过期"
 msgid "Status source"
 msgstr "状态来源"
 
-msgid "Stopped by policy"
-msgstr "策略已停转"
-
-msgid "Tachometer"
-msgstr "转速反馈"
+msgid "Stopped"
+msgstr "已停转"
 
 msgid "Target"
 msgstr "目标输出"
+
+msgid "Target %d%%"
+msgstr "目标 %d%%"
 
 msgid "Target output"
 msgstr "目标输出"
@@ -645,9 +631,6 @@ msgid ""
 "Temperatures must rise strictly and percentages stay within 0-100%. An invalid curve makes the controller run its failsafe output instead of stopping the fan."
 msgstr "温度必须严格递增，百分比须保持在 0-100%。曲线无效时控制器会转入失效保护输出，而不是让风扇停转。"
 
-msgid "The configuration could not be reloaded: %s"
-msgstr "无法重新载入配置：%s"
-
 msgid "The configuration was accepted as-is."
 msgstr "配置已按原样接受。"
 
@@ -677,8 +660,8 @@ msgid ""
 msgstr "内核安全下限仍可能把实际输出抬高到此值之上。"
 
 msgid ""
-"The line is sampled once per degree with the same integer arithmetic the controller uses."
-msgstr "曲线按每 1 °C 采样，使用与控制器完全一致的整数运算。"
+"The line is sampled once per degree with the same integer arithmetic the controller uses. Hover or touch the chart to inspect any point."
+msgstr "曲线按每 1 °C 采样，使用与控制器一致的整数运算；悬停或触摸图表可查看任意温度点的输出。"
 
 msgid "The service could not be restarted: %s"
 msgstr "服务重启失败：%s"
@@ -692,20 +675,17 @@ msgstr "状态返回与约定的数据契约不符"
 msgid "Thermal governor"
 msgstr "散热 governor"
 
-msgid "This board exposes no tachometer reading"
-msgstr "该机型未提供转速读数"
-
 msgid "Time"
 msgstr "时间"
+
+msgid "Trip"
+msgstr "触发点"
 
 msgid "Unavailable"
 msgstr "不可用"
 
 msgid "Unknown"
 msgstr "未知"
-
-msgid "Unsaved changes were discarded."
-msgstr "已放弃未保存的更改。"
 
 msgid "Updated"
 msgstr "更新时间"
@@ -716,6 +696,9 @@ msgstr "无传感器或无可用曲线时使用；取值范围保证其高于 75
 
 msgid "Value"
 msgstr "数值"
+
+msgid "Watch band"
+msgstr "关注区间"
 
 msgid "What the controller is using right now, after validation and clamping."
 msgstr "控制器当前实际使用的值，已完成校验与限幅。"
@@ -739,9 +722,6 @@ msgstr "写入风扇输出失败"
 msgid "cached snapshot"
 msgstr "缓存快照"
 
-msgid "control temperature"
-msgstr "控制温度"
-
 msgid "incomplete"
 msgstr "不完整"
 
@@ -756,9 +736,6 @@ msgstr "缺失"
 
 msgid "no"
 msgstr "否"
-
-msgid "no reading"
-msgstr "无读数"
 
 msgid "none"
 msgstr "无"
@@ -778,9 +755,6 @@ msgstr "占全速"
 msgid "published snapshot"
 msgstr "已发布快照"
 
-msgid "read back from %s"
-msgstr "回读自 %s"
-
 msgid "registered"
 msgstr "已注册"
 
@@ -789,9 +763,6 @@ msgstr "结果：%s"
 
 msgid "the controller reported a failure"
 msgstr "控制器报告失败"
-
-msgid "unknown"
-msgstr "未知"
 
 msgid "used in the last cycle"
 msgstr "上一周期已使用"
@@ -804,27 +775,3 @@ msgstr "待恢复"
 
 msgid "yes (PID %s)"
 msgstr "是（PID %s）"
-
-msgid "Error"
-msgstr "故障"
-
-msgid "Failsafe"
-msgstr "失效保护"
-
-msgid "Floor %d%%"
-msgstr "安全下限 %d%%"
-
-msgid "Idle"
-msgstr "待机"
-
-msgid "Output"
-msgstr "输出"
-
-msgid "Target %d%%"
-msgstr "目标输出 %d%%"
-
-msgid "Stopped"
-msgstr "已停止"
-
-msgid "Changes staged. Apply or discard them with the unsaved-changes indicator."
-msgstr "修改已暂存。请用页面上的“未保存的更改”指示器来应用或放弃。"
