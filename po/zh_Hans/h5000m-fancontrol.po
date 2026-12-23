@@ -141,7 +141,8 @@ msgstr "已复制"
 msgid "h5fan:Copy"
 msgstr "复制"
 
-msgid "h5fan:Corrections the controller applied while reading the configuration file."
+msgid ""
+"h5fan:Corrections the controller applied while reading the configuration file."
 msgstr "控制器读取配置文件时所做的修正。"
 
 msgid "h5fan:Critical band"
@@ -454,7 +455,8 @@ msgstr "均衡档所使用的预设曲线。"
 msgid "h5fan:Preset used by the Performance profile."
 msgstr "性能档所使用的预设曲线。"
 
-msgid "h5fan:Preset used by the Quiet profile. Restore defaults puts this line back."
+msgid ""
+"h5fan:Preset used by the Quiet profile. Restore defaults puts this line back."
 msgstr "静音档所使用的预设曲线，恢复默认值会还原此行。"
 
 msgid "h5fan:Quiet"
@@ -681,7 +683,8 @@ msgid ""
 "h5fan:The custom curve is not usable, so the controller would run its failsafe output continuously. Continue?"
 msgstr "自定义曲线不可用，控制器会持续运行在失效保护输出。确定继续？"
 
-msgid "h5fan:The default custom curve was loaded into the editor. Save to store it."
+msgid ""
+"h5fan:The default custom curve was loaded into the editor. Save to store it."
 msgstr "已在编辑器中载入默认自定义曲线，保存后才会写入。"
 
 msgid ""
@@ -737,7 +740,8 @@ msgstr "数值"
 msgid "h5fan:Watch band"
 msgstr "关注区间"
 
-msgid "h5fan:What the controller is using right now, after validation and clamping."
+msgid ""
+"h5fan:What the controller is using right now, after validation and clamping."
 msgstr "控制器当前实际使用的值，已完成校验与限幅。"
 
 msgid ""
@@ -762,7 +766,8 @@ msgstr "缓存快照"
 msgid "h5fan:conservative fallback thresholds (%s/%s/%s C) selected state %s"
 msgstr "设备树无有效热状态，按旧版保守阈值 %s / %s / %s °C 判定为热状态 %s"
 
-msgid "h5fan:exclusive control with no CPU reading: emergency state 3, full output"
+msgid ""
+"h5fan:exclusive control with no CPU reading: emergency state 3, full output"
 msgstr "独占控制且无 CPU 温度读数：紧急状态 3，全速输出"
 
 msgid "h5fan:exclusive control, CPU at %s C raised the emergency state to %s"
@@ -846,3 +851,6 @@ msgstr "待恢复"
 
 msgid "h5fan:yes (PID %s)"
 msgstr "是（PID %s）"
+
+msgid "Fan Control"
+msgstr "风扇控制"

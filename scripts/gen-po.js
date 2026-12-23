@@ -107,7 +107,7 @@ const zh = {
 	'Failsafe cooling active': '失效保护散热中',
 	'Failsafe output': '失效保护输出',
 	Fan: '风扇',
-	'Fan Control': '风扇控制',
+	'Fan Control': '风扇控制', /* also used verbatim as the menu.d title, translated by the theme via _() */
 	'Fan control': '风扇控制',
 	'Fan control node not found': '未找到风扇控制节点',
 	'Fan cooling device': '风扇散热设备',
@@ -372,8 +372,15 @@ function escapePo(text) {
 }
 
 function main() {
-	const ids = msgidsFromView();
-	const missing = ids.filter((id) => !Object.prototype.hasOwnProperty.call(zh, id));
+	/* The theme translates menu.d titles with the bare key, without our namespace. */
+	const menuPath = path.join(repo, 'root', 'usr', 'share', 'luci', 'menu.d', 'luci-app-h5000m-fancontrol.json');
+	const menuTitles = Object.values(JSON.parse(fs.readFileSync(menuPath, 'utf8')))
+		.map((entry) => entry && entry.title)
+		.filter((title) => typeof title === 'string' && title.length > 0);
+
+	const viewIds = msgidsFromView();
+	const ids = [...new Set(viewIds.map((id) => PREFIX + id).concat(menuTitles))];
+	const missing = [...viewIds, ...menuTitles].filter((id) => !Object.prototype.hasOwnProperty.call(zh, id));
 
 	if (missing.length) {
 		console.error(`${missing.length} string(s) have no translation defined in scripts/gen-po.js:`);
@@ -401,12 +408,12 @@ function main() {
 		/* Multi-line msgid form keeps the file readable for long sentences. */
 		if (id.length > 72) {
 			out.push('msgid ""');
-			out.push(`"${escapePo(PREFIX + id)}"`);
+			out.push(`"${escapePo(id)}"`);
 		} else {
-			out.push(`msgid "${escapePo(PREFIX + id)}"`);
+			out.push(`msgid "${escapePo(id)}"`);
 		}
 
-		const translation = zh[id];
+		const translation = zh[id.indexOf(PREFIX) === 0 ? id.slice(PREFIX.length) : id];
 
 		if (translation.length > 72) {
 			out.push('msgstr ""');

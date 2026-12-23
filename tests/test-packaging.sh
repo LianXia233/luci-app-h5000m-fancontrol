@@ -119,6 +119,9 @@ assert.ok(viewSrc.replace(/\u0027/g, String.fromCharCode(34)).includes("var FAN_
 	"FAN_UI_VERSION in the view must match Makefile PKG_VERSION");
 assert.ok(entry.depends.acl.includes("luci-app-h5000m-fancontrol"), "menu must depend on the ACL");
 assert.deepStrictEqual(Object.keys(entry.depends.uci), ["h5000m_fancontrol"]);
+const po = fs.readFileSync("po/zh_Hans/h5000m-fancontrol.po", "utf8");
+assert.ok(po.includes(`msgid "${entry.title}"\nmsgstr "`),
+	"the bare menu title must be translated for the theme menu");
 ' || fail 'the LuCI menu entry changed unexpectedly'
 
 say 'no private key or secret material is tracked'

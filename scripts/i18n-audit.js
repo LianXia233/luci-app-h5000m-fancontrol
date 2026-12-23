@@ -149,6 +149,9 @@ function unquoteLine(text) {
 function main() {
 	const source = fs.readFileSync(VIEW, 'utf8');
 	const msgids = extractMsgids(source);
+	/* The theme translates menu.d titles via the bare key, without a namespace. */
+	const menuTitle = menu['admin/system/h5000m_fancontrol'].title;
+	const required = [...new Set([...msgids, menuTitle].filter(Boolean))].sort();
 
 	if (listOnly) {
 		msgids.forEach((text) => console.log(text));
@@ -159,16 +162,16 @@ function main() {
 	const missing = [];
 	const untranslated = [];
 
-	msgids.forEach((text) => {
+	required.forEach((text) => {
 		if (!catalogue.has(text))
 			missing.push(text);
 		else if (!String(catalogue.get(text)).trim())
 			untranslated.push(text);
 	});
 
-	const unused = [...catalogue.keys()].filter((text) => msgids.indexOf(text) === -1);
+	const unused = [...catalogue.keys()].filter((text) => required.indexOf(text) === -1);
 
-	console.log(`${msgids.length} strings used by the view, ${catalogue.size} catalogue entries`);
+	console.log(`${required.length} strings used by the view and menu, ${catalogue.size} catalogue entries`);
 
 	if (missing.length) {
 		console.error(`\n${missing.length} string(s) have no catalogue entry:`);
