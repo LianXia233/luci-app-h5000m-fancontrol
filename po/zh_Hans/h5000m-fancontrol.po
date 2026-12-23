@@ -135,6 +135,12 @@ msgstr "散热档位"
 msgid "h5fan:Cooling profile"
 msgstr "风扇曲线"
 
+msgid "h5fan:Copied"
+msgstr "已复制"
+
+msgid "h5fan:Copy"
+msgstr "复制"
+
 msgid "h5fan:Corrections the controller applied while reading the configuration file."
 msgstr "控制器读取配置文件时所做的修正。"
 
@@ -184,8 +190,12 @@ msgid "h5fan:Disabled"
 msgstr "已禁用"
 
 msgid ""
-"h5fan:Editing here only changes the page. Use Save to store it, and the chart updates live."
-msgstr "在此编辑只影响页面，保存后才会写入；曲线图会实时更新。"
+"h5fan:Drag chart handles, double-click the chart to add a point, or use the sliders and steppers. Adjacent temperatures never cross."
+msgstr "支持拖动图表圆点、双击图表加点或使用滑块与加减按钮调整；相邻节点温度自动保持严格递增，不会交叉。"
+
+msgid ""
+"h5fan:Drag handles on the chart or double-click empty space to add a point; the controls below update live. Changes apply only after Save."
+msgstr "可直接拖动图表上的圆点手柄，或双击图表空白处添加节点；下方控件实时联动，保存后生效。"
 
 msgid "h5fan:Effective curve"
 msgstr "当前生效曲线"
@@ -204,6 +214,9 @@ msgstr "错误"
 
 msgid "h5fan:Ethernet PHY"
 msgstr "以太网 PHY"
+
+msgid "h5fan:Even temperature spacing"
+msgstr "温度均布"
 
 msgid "h5fan:Event journal"
 msgstr "事件日志"
@@ -396,6 +409,10 @@ msgstr "正常区间"
 msgid "h5fan:Nothing was saved. Please correct:"
 msgstr "未保存任何更改，请先修正："
 
+msgid ""
+"h5fan:Only needed when pasting a curve string directly. Sliders and chart editing update it automatically."
+msgstr "仅在直接粘贴曲线参数时需要使用；通过滑块或图表调整会自动更新此字符串。"
+
 msgid "h5fan:Only used in automatic mode."
 msgstr "仅在自动模式下使用。"
 
@@ -404,6 +421,9 @@ msgstr "运行模式"
 
 msgid "h5fan:Output %"
 msgstr "输出百分比"
+
+msgid "h5fan:Output short"
+msgstr "输出"
 
 msgid "h5fan:Outputs"
 msgstr "输出"
@@ -426,6 +446,9 @@ msgstr "请从候选值中选择。"
 msgid "h5fan:Please confirm"
 msgstr "请确认"
 
+msgid "h5fan:Points: %s"
+msgstr "共 %s 个节点"
+
 msgid "h5fan:Preset used by the Balanced profile."
 msgstr "均衡档所使用的预设曲线。"
 
@@ -443,6 +466,9 @@ msgstr "静音曲线"
 
 msgid "h5fan:Raised by the kernel floor"
 msgstr "已被内核下限抬高"
+
+msgid "h5fan:Raw curve string (advanced)"
+msgstr "原始曲线字符串（高级）"
 
 msgid ""
 "h5fan:Read-only view of the thermal zone, its governor and the trip points the firmware declares."
@@ -621,6 +647,9 @@ msgstr "温度滞回"
 msgid "h5fan:Temperature monitor"
 msgstr "温度监控"
 
+msgid "h5fan:Temperature short"
+msgstr "温度"
+
 msgid "h5fan:Temperature to fan output curve"
 msgstr "温度与风扇输出曲线"
 
@@ -629,10 +658,6 @@ msgstr "温度 °C"
 
 msgid "h5fan:Temperatures"
 msgstr "温度"
-
-msgid ""
-"h5fan:Temperatures must rise strictly and percentages stay within 0-100%. An invalid curve makes the controller run its failsafe output instead of stopping the fan."
-msgstr "温度必须严格递增，百分比须保持在 0-100%。曲线无效时控制器会转入失效保护输出，而不是让风扇停转。"
 
 msgid "h5fan:The configuration was accepted as-is."
 msgstr "配置已按原样接受。"
@@ -663,8 +688,8 @@ msgid ""
 msgstr "内核安全下限仍可能把实际输出抬高到此值之上。"
 
 msgid ""
-"h5fan:The line is sampled once per degree with the same integer arithmetic the controller uses. Hover or touch the chart to inspect any point."
-msgstr "曲线按每 1 °C 采样，使用与控制器一致的整数运算；悬停或触摸图表可查看任意温度点的输出。"
+"h5fan:The line is sampled once per degree with the same integer arithmetic the controller uses. Drag the circular handles or double-click the plot to edit."
+msgstr "曲线按每 1 °C 采样，与控制器使用一致的整数运算。拖动圆点手柄即可调整，双击图表空白处可添加节点。"
 
 msgid "h5fan:The service could not be restarted: %s"
 msgstr "服务重启失败：%s"

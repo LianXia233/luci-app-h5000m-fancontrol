@@ -677,6 +677,48 @@ async function main() {
 		nodeDeleteButtons.length === 2 && nodeDeleteButtons.every((btn) => btn.disabled
 			&& collect(btn).some((child) => child.tagName === 'SVG' && hasClass(child, 'h5fan-icon'))));
 
+	/* Visual curve editor: cards, sliders, steppers, chart drag and collapsed raw string. */
+	view.values.curve_custom = cleanCurve;
+	view.editingCurveKey = 'curve_custom';
+	view.editorFromSpec(cleanCurve, false);
+
+	const nodeCards = () => collect(view.nodeList).filter((n) => n.tagName === 'DIV' && n.attributes['data-node-index'] !== undefined && hasClass(n, 'h5fan-node-card'));
+	const rangeInputs = (cls) => collect(view.nodeList).filter((n) => n.tagName === 'INPUT' && hasClass(n, cls));
+	check('curve editor renders visual node cards with dual range sliders and steppers',
+		nodeCards().length === view.editorPoints.length
+			&& rangeInputs('h5fan-temp-range').length === view.editorPoints.length
+			&& rangeInputs('h5fan-pct-range').length === view.editorPoints.length
+			&& nodeCards().every((c) => collect(c).filter((n) => n.tagName === 'BUTTON' && hasClass(n, 'h5fan-step-btn')).length === 4));
+	const rawDetails = collect(root).filter((n) => n.tagName === 'DETAILS' && hasClass(n, 'h5fan-raw-details'));
+	check('raw curve string is tucked inside a collapsed advanced details block',
+		rawDetails.length === 1 && rawDetails[0].attributes.open === undefined
+			&& collect(rawDetails[0]).some((n) => n === view.rawCurveInput));
+	const firstCardBefore = view.nodeControls[0].card;
+	const pctSlider = view.nodeControls[1].pctRange;
+	pctSlider.value = '70';
+	pctSlider.listeners.input[0]({ target: pctSlider });
+	check('dragging an output slider updates point, value string and raw preview without rebuilding cards',
+		view.editorPoints[1].percent === 70 && /40:70/.test(view.values.curve_custom)
+			&& view.rawCurveInput.value === view.values.curve_custom
+			&& view.nodeControls[0].card === firstCardBefore,
+		view.values.curve_custom);
+	view.setPointValue(0, 'temp', 60, true);
+	check('temperature slider and stepper clamp between neighbours to keep strict increase',
+		view.editorPoints[0].temp === 39 && view.validateOption('curve_custom', false) === null,
+		JSON.stringify(view.editorPoints));
+	const chartHandles = collect(chartSvg[0]).filter((n) => hasClass(n, 'h5fan-handle-g'));
+	check('curve chart exposes draggable node handles layered above the hit area',
+		chartHandles.length === view.editorPoints.length && typeof chartSvg[0].h5onNodeDrag === 'function');
+	view.dragCurvePoint(1, 44, 65);
+	check('dragging a chart handle moves temperature and output within bounds',
+		view.editorPoints[1].temp === 44 && view.editorPoints[1].percent === 65
+			&& view.validateOption('curve_custom', false) === null);
+	view.spaceCurvePoints();
+	const spacedTemps = view.editorPoints.map((p) => p.temp);
+	check('even temperature spacing helper keeps the curve valid',
+		view.validateOption('curve_custom', false) === null
+			&& spacedTemps.every((t, i) => i === 0 || t > spacedTemps[i - 1]));
+
 	/* Interactive SVG crosshair on pointer hover and clean pointer leave. */
 	chartSvg[0].getBoundingClientRect = () => ({ left: 0, width: 920 });
 	const hitAreas = collect(chartSvg[0]).filter((node) => hasClass(node, 'h5fan-hitarea'));

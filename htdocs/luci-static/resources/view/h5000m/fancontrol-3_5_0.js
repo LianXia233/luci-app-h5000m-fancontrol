@@ -1079,6 +1079,7 @@ function mountCurveChart() {
 
 	var refs = {};
 	var hoverGroup = null, hoverLine = null, hoverDot = null, hoverBox = null, hoverText = null, hoverActive = false;
+	var dragIndex = null;
 
 	function currentMode() {
 		var width = (svg.parentNode && svg.parentNode.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 0) || 920;
@@ -1150,6 +1151,21 @@ function mountCurveChart() {
 			show(hoverGroup, false);
 		if (lastData && refs.tooltip)
 			paintScene(lastData);
+	}
+
+	function pointFromClient(clientX, clientY) {
+		if (typeof clientX !== 'number' || !svg.getBoundingClientRect || typeof clientY !== 'number')
+			return null;
+		var rect = svg.getBoundingClientRect();
+		if (!rect || !rect.width)
+			return null;
+		var h = rect.height || (rect.width * cfg.h / cfg.w);
+		var sx = (clientX - rect.left) / rect.width * cfg.w;
+		var sy = (clientY - (rect.top || 0)) / (h || 1) * cfg.h;
+		return {
+			temp: clamp(Math.round(20 + (sx - cfg.left) / (cfg.right - cfg.left) * 90), 20, 110),
+			percent: clamp(Math.round((cfg.bottom - sy) / (cfg.bottom - cfg.top) * 100), 0, 100)
+		};
 	}
 
 	function buildScene() {
@@ -1263,7 +1279,16 @@ function mountCurveChart() {
 				onPoint(ev.touches[0].clientX);
 		}, { passive: true });
 		hit.addEventListener('touchend', onLeave, { passive: true });
+		hit.addEventListener('dblclick', function(ev) {
+			var p = pointFromClient(ev && ev.clientX, ev && ev.clientY);
+			if (p && svg.h5onAddPoint)
+				svg.h5onAddPoint(p.temp, p.percent);
+		});
 		scene.appendChild(hit);
+
+		/* Interactive node handles live above the crosshair hit rect so they stay draggable. */
+		refs.handles = svgEl('g', { 'class': 'h5fan-curve-handles' });
+		scene.appendChild(refs.handles);
 
 		hoverActive = false;
 	}
@@ -1282,6 +1307,7 @@ function mountCurveChart() {
 		refs.area.setAttribute('opacity', hasCurve ? '1' : '0');
 
 		clear(refs.nodes);
+		if (refs.handles) clear(refs.handles);
 
 		if (hasCurve) {
 			var path = '', i;
@@ -1381,6 +1407,41 @@ function mountCurveChart() {
 			show(refs.tooltip, false);
 		}
 
+		function drawNodeHandles() {
+			if (!hasCurve || !refs.handles)
+				return;
+
+			points.forEach(function(point, nodeIndex) {
+				var x = xFor(point.temp), y = yFor(point.percent);
+				var ring = svgEl('circle', {
+					cx: x.toFixed(1), cy: y.toFixed(1), r: '7.5',
+					'class': 'h5fan-handle-ring'
+				});
+				var pad = svgEl('circle', {
+					cx: x.toFixed(1), cy: y.toFixed(1), r: '15',
+					'class': 'h5fan-node-handle-hit', 'data-node-index': String(nodeIndex)
+				});
+				var group = svgEl('g', {
+					'class': 'h5fan-handle-g', 'data-node-index': String(nodeIndex),
+					'aria-label': '%d °C · %d%%'.format(point.temp, point.percent)
+				}, [ ring, pad ]);
+
+				group.addEventListener('pointerdown', function(ev) {
+					if (ev && ev.button !== undefined && ev.button !== 0)
+						return;
+					if (ev && ev.preventDefault) ev.preventDefault();
+					if (ev && ev.stopPropagation) ev.stopPropagation();
+					dragIndex = nodeIndex;
+					if (svg.setPointerCapture && ev && ev.pointerId !== undefined) {
+						try { svg.setPointerCapture(ev.pointerId); } catch (ignore) {}
+					}
+					if (svg.h5onNodeFocus)
+						svg.h5onNodeFocus(nodeIndex);
+				});
+				refs.handles.appendChild(group);
+			});
+		}
+
 		function drawNodeLabels() {
 			if (!hasCurve) return;
 			var placedBoxes = [];
@@ -1441,6 +1502,7 @@ function mountCurveChart() {
 		}
 
 		drawNodeLabels();
+		drawNodeHandles();
 	}
 
 	svg.h5update = function(data) {
@@ -1452,6 +1514,18 @@ function mountCurveChart() {
 		}
 		paintScene(lastData);
 	};
+
+	svg.addEventListener('pointermove', function(ev) {
+		if (dragIndex === null)
+			return;
+		if (ev && ev.preventDefault) ev.preventDefault();
+		var p = pointFromClient(ev && ev.clientX, ev && ev.clientY);
+		if (p && svg.h5onNodeDrag)
+			svg.h5onNodeDrag(dragIndex, p.temp, p.percent);
+	});
+	['pointerup', 'pointercancel'].forEach(function(type) {
+		svg.addEventListener(type, function() { dragIndex = null; });
+	});
 
 	if (typeof window !== 'undefined' && window.addEventListener) {
 		window.addEventListener('resize', function() {
@@ -1990,6 +2064,9 @@ styleNode: function() {
 			'.h5fan-node-label{fill:var(--text-color-high);font-weight:600}',
 			'.h5fan-node-leader{stroke:rgba(127,127,127,.28);stroke-width:1}',
 			'.h5fan-point-dot{fill:#10b981;stroke:var(--background-color-high,#fff);stroke-width:2}',
+			'.h5fan-handle-g{cursor:grab;touch-action:none}','.h5fan-handle-g:active{cursor:grabbing}',
+			'.h5fan-handle-ring{fill:var(--background-color-high,#fff);stroke:#0ea5e9;stroke-width:2.5;pointer-events:none}','.h5fan-handle-g:hover .h5fan-handle-ring{stroke:#0284c7;stroke-width:3}',
+			'.h5fan-node-handle-hit{fill:transparent;pointer-events:all}',
 			'.h5fan-pill-box{fill:var(--background-color-high,#fff);stroke:rgba(127,127,127,.22);stroke-width:1}',
 			'.h5fan-pill-text{font-weight:600}.h5fan-pill-text.is-floor{fill:#dc2626}.h5fan-pill-text.is-target{fill:#0284c7}',
 			'.h5fan-tooltip-box{fill:var(--background-color-high,#fff);stroke:rgba(14,165,233,.45);stroke-width:1.3}',
@@ -2008,12 +2085,34 @@ styleNode: function() {
 			'.h5fan-preset-item{position:relative;flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 12px;border-radius:10px;border:1px solid rgba(127,127,127,.22);cursor:pointer;font-size:12.5px;font-weight:600;color:var(--text-color-medium);transition:all .2s;user-select:none}',
 			'.h5fan-preset-item input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}',
 			'.h5fan-preset-item.is-on{border-color:rgba(14,165,233,.55);background:rgba(14,165,233,.1);color:var(--text-color-high)}',
-			'.h5fan-nodes{display:flex;flex-direction:column;gap:7px;margin:6px 0;max-height:380px;overflow-y:auto;padding-right:2px}',
-			'.h5fan-node-head,.h5fan-node-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 36px;align-items:center;gap:6px}',
-			'.h5fan-node-head{font-size:11px;font-weight:600;color:var(--text-color-medium);padding:0 2px}',
-			'.h5fan-node-idx{font-size:11px;font-weight:600;color:var(--text-color-medium);text-align:center}',
-			'.h5fan-node-colon{text-align:center;color:var(--text-color-medium);font-weight:700}',
-			'.h5fan-node-input{width:100%;min-height:34px;border-radius:8px;font-size:13px;padding:4px 8px;border:1px solid rgba(127,127,127,.24);background:var(--background-color-high,#fff);color:var(--text-color-high)}',
+			'.h5fan-nodes{display:flex;flex-direction:column;gap:8px;margin:10px 0;max-height:468px;overflow-y:auto;padding:2px 4px 2px 1px}',
+			'.h5fan-node-card{border:1px solid rgba(127,127,127,.18);border-radius:12px;padding:7px 10px 9px;background:var(--background-color-high,#fff);transition:border-color .15s ease,box-shadow .15s ease}','.h5fan-node-card:hover{border-color:rgba(14,165,233,.32)}',
+			'.h5fan-node-card.is-active{border-color:rgba(14,165,233,.55);box-shadow:0 0 0 3px rgba(14,165,233,.1)}',
+			'.h5fan-node-card-head{display:flex;align-items:center;gap:8px;margin-bottom:5px}',
+			'.h5fan-node-badge{min-width:24px;height:20px;padding:0 6px;border-radius:6px;background:rgba(14,165,233,.12);color:#0284c7;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}',
+			'.h5fan-node-summary{flex:1;min-width:0;font-size:11.5px;font-weight:600;color:var(--text-color-medium);font-variant-numeric:tabular-nums}',
+			'.h5fan-node-card .h5fan-icon-btn{width:26px;height:26px;border-radius:7px;border-color:transparent;background:transparent;color:var(--text-color-medium);opacity:.72}',
+			'.h5fan-node-card .h5fan-icon-btn:hover{opacity:1;border-color:rgba(239,68,68,.28);background:rgba(239,68,68,.08);color:#dc2626}',
+			'.h5fan-node-card .h5fan-icon-btn:disabled{opacity:.22;cursor:not-allowed;background:transparent;border-color:transparent}',
+			'.h5fan-node-ctrl{display:grid;grid-template-columns:26px 24px minmax(0,1fr) 24px 50px 15px;align-items:center;gap:5px;margin-top:5px}',
+			'.h5fan-ctrl-label{font-size:11.5px;font-weight:600;color:var(--text-color-medium)}',
+			'.h5fan-ctrl-unit{font-size:11px;font-weight:600;color:var(--text-color-medium)}',
+			'.h5fan-step-btn{width:24px;height:24px;padding:0;border-radius:7px;border:1px solid rgba(127,127,127,.24);background:rgba(127,127,127,.05);color:var(--text-color-high);font-size:15px;font-weight:700;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;user-select:none}',
+			'.h5fan-step-btn:hover:not(:disabled){border-color:rgba(14,165,233,.5);background:rgba(14,165,233,.1);color:#0284c7}',
+			'.h5fan-step-btn:disabled{opacity:.32;cursor:not-allowed}',
+			'.h5fan-node-range{width:100%;min-width:0;margin:0;height:22px;accent-color:#0ea5e9;cursor:pointer}','.h5fan-node-range:disabled{opacity:.4;cursor:not-allowed}',
+			'.h5fan-node-num{width:50px;min-width:0;height:26px;box-sizing:border-box;border-radius:7px;border:1px solid rgba(127,127,127,.24);background:var(--background-color-high,#fff);color:var(--text-color-high);font-size:12px;font-weight:600;text-align:center;padding:1px 3px;font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}',
+			'.h5fan-node-num::-webkit-outer-spin-button,.h5fan-node-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}',
+			'.h5fan-node-num:focus{outline:none;border-color:rgba(14,165,233,.6);box-shadow:0 0 0 2px rgba(14,165,233,.12)}',
+			'.h5fan-node-subbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}',
+			'.h5fan-node-count{font-size:11.5px;font-weight:600;color:var(--text-color-medium)}',
+			'.h5fan-chip-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;border:1px solid rgba(14,165,233,.3);background:rgba(14,165,233,.07);color:#0284c7;font-size:11.5px;font-weight:600;cursor:pointer}',
+			'.h5fan-chip-btn:hover{background:rgba(14,165,233,.14)}','.h5fan-chip-btn .h5fan-icon{width:13px;height:13px}',
+			'.h5fan-primary-btn{border-color:rgba(14,165,233,.45)!important;background:rgba(14,165,233,.1)!important;color:#0284c7!important}','.h5fan-btn-subtle{opacity:.82}','.h5fan-btn-subtle:hover{opacity:1}','.h5fan-curve-actions{margin-top:10px}','.h5fan-curve-actions .btn:disabled{opacity:.4;cursor:not-allowed}',
+			'.h5fan-raw-details{margin-top:12px;border:1px solid rgba(127,127,127,.16);border-radius:10px;background:rgba(127,127,127,.03);padding:7px 10px}',
+			'.h5fan-raw-details summary{cursor:pointer;font-size:11.5px;font-weight:600;color:var(--text-color-medium);list-style-position:inside;user-select:none}',
+			'.h5fan-raw-body{padding-top:7px}','.h5fan-raw-hint{margin:0 0 6px;font-size:11px;color:var(--text-color-medium)}',
+			'.h5fan-raw-row{display:flex;gap:6px;align-items:center}','.h5fan-raw-row .h5fan-raw-input{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}','.h5fan-copy-btn{flex:none;min-height:34px;padding:4px 10px;font-size:11.5px;border-radius:8px}',
 			'.h5fan-icon-btn{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;border:1px solid rgba(239,68,68,.25);background:rgba(239,68,68,.06);color:#dc2626;cursor:pointer}',
 			'.h5fan-icon-btn:disabled{opacity:.35;cursor:not-allowed}',
 			'.h5fan-btn-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}',
@@ -2673,18 +2772,20 @@ field: function(key) {
 		var pane = this.panes.curve;
 
 		this.nodeList = E('div', { 'class': 'h5fan-nodes' });
+		this.nodeControls = [];
 		this.nodeError = E('div', { 'class': 'h5fan-error', hidden: true }, [ '' ]);
 		this.presetSeg = E('div', { 'class': 'h5fan-preset-seg', id: 'h5fan-preset-seg', role: 'radiogroup' });
 		this.presetBuilt = false;
 		this.presetInputs = [];
+		this.nodeCountLabel = E('span', { 'class': 'h5fan-node-count' }, [ '' ]);
 
-		this.addPointButton = buttonWithIcon('plus', _('h5fan:Add point'), 'btn', L.bind(this.addCurvePoint, this));
-		this.removeLastButton = buttonWithIcon('trash', _('h5fan:Remove last'), 'btn cbi-button-negative', L.bind(this.removeLastPoint, this));
+		this.addPointButton = buttonWithIcon('plus', _('h5fan:Add point'), 'btn h5fan-primary-btn', L.bind(this.addCurvePoint, this));
+		this.removeLastButton = buttonWithIcon('trash', _('h5fan:Remove last'), 'btn h5fan-btn-subtle', L.bind(this.removeLastPoint, this));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
 			panelTitle(_('h5fan:Effective curve'), 'curve'),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
-				_('h5fan:The line is sampled once per degree with the same integer arithmetic the controller uses. Hover or touch the chart to inspect any point.')
+				_('h5fan:The line is sampled once per degree with the same integer arithmetic the controller uses. Drag the circular handles or double-click the plot to edit.')
 			]),
 			E('div', { 'class': 'h5fan-curve-wrap' }, [ this.charts.curve ])
 		]));
@@ -2715,35 +2816,69 @@ field: function(key) {
 			this.syncCurvePreview();
 		}.bind(this));
 
+		var spaceButton = E('button', {
+			type: 'button', 'class': 'h5fan-chip-btn', title: _('h5fan:Even temperature spacing')
+		}, [ iconSvg('curve'), E('span', {}, [ _('h5fan:Even temperature spacing') ]) ]);
+		spaceButton.addEventListener('click', L.bind(this.spaceCurvePoints, this));
+
+		var copyButton = E('button', { type: 'button', 'class': 'btn h5fan-copy-btn' }, [ _('h5fan:Copy') ]);
+		copyButton.addEventListener('click', L.bind(function() {
+			var text = this.rawCurveInput.value || '';
+			var done = function() {
+				copyButton.textContent = _('h5fan:Copied');
+				if (typeof setTimeout === 'function')
+					setTimeout(function() { copyButton.textContent = _('h5fan:Copy'); }, 1400);
+			};
+			if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText)
+				navigator.clipboard.writeText(text).then(done, done);
+			else {
+				if (this.rawCurveInput.select) this.rawCurveInput.select();
+				done();
+			}
+		}, this));
+
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span5' }, [
 			E('div', { 'class': 'h5fan-panel-head' }, [
 				E('div', { 'class': 'h5fan-panel-title' }, [ iconSvg('sliders'), this.curveEditorTitle ])
 			]),
 			E('p', { 'class': 'h5fan-panel-sub' }, [
-				_('h5fan:Editing here only changes the page. Use Save to store it, and the chart updates live.')
+				_('h5fan:Drag handles on the chart or double-click empty space to add a point; the controls below update live. Changes apply only after Save.')
 			]),
 			this.presetSeg,
-			E('div', { 'class': 'h5fan-node-head' }, [
-				E('span', {}, [ '#' ]),
-				E('span', {}, [ _('h5fan:Temperature °C') ]),
-				E('span', {}, [ _('h5fan:Output %') ]),
-				E('span', {}, [ '' ])
+			E('div', { 'class': 'h5fan-node-subbar' }, [
+				this.nodeCountLabel,
+				spaceButton
 			]),
 			this.nodeList,
 			this.nodeError,
-			E('div', { 'class': 'h5fan-btn-row' }, [
+			E('div', { 'class': 'h5fan-btn-row h5fan-curve-actions' }, [
 				this.addPointButton,
-				this.removeLastButton,
-				buttonWithIcon('refresh', _('h5fan:Restore default curve'), 'btn', L.bind(this.resetCustomCurve, this))
+				buttonWithIcon('refresh', _('h5fan:Restore default curve'), 'btn', L.bind(this.resetCustomCurve, this)),
+				this.removeLastButton
 			]),
-			E('div', { 'class': 'h5fan-raw-wrap' }, [
-				E('div', { 'class': 'h5fan-field-label' }, [ _('h5fan:Curve points') ]),
-				this.rawCurveInput
+			E('details', { 'class': 'h5fan-raw-details' }, [
+				E('summary', {}, [ _('h5fan:Raw curve string (advanced)') ]),
+				E('div', { 'class': 'h5fan-raw-body' }, [
+					E('p', { 'class': 'h5fan-raw-hint' }, [
+						_('h5fan:Only needed when pasting a curve string directly. Sliders and chart editing update it automatically.')
+					]),
+					E('div', { 'class': 'h5fan-raw-row' }, [ this.rawCurveInput, copyButton ])
+				])
 			]),
 			E('p', { 'class': 'h5fan-note' }, [
-				_('h5fan:Temperatures must rise strictly and percentages stay within 0-100%. An invalid curve makes the controller run its failsafe output instead of stopping the fan.')
+				_('h5fan:Drag chart handles, double-click the chart to add a point, or use the sliders and steppers. Adjacent temperatures never cross.')
 			])
 		]));
+
+		if (this.charts && this.charts.curve) {
+			this.charts.curve.h5onNodeDrag = L.bind(this.dragCurvePoint, this);
+			this.charts.curve.h5onAddPoint = L.bind(function(temp, percent) {
+				this.insertCurvePoint(temp, percent);
+			}, this);
+			this.charts.curve.h5onNodeFocus = L.bind(function(index) {
+				this.highlightNode(index);
+			}, this);
+		}
 
 		this.renderPresets();
 	},
@@ -3338,70 +3473,271 @@ render: function() {
 			return;
 
 		clear(this.nodeList);
+		this.nodeControls = [];
+		var total = this.editorPoints.length;
 
-		this.editorPoints.forEach(L.bind(function(point, index) {
-			var tempInput = E('input', {
-				type: 'number', 'class': 'h5fan-node-input cbi-input-text', min: '0', max: '150', step: '1',
-				'aria-label': '%s #%d'.format(_('h5fan:Temperature °C'), index + 1)
-			});
-			var percentInput = E('input', {
-				type: 'number', 'class': 'h5fan-node-input cbi-input-text', min: '0', max: '100', step: '1',
-				'aria-label': '%s #%d'.format(_('h5fan:Output %'), index + 1)
-			});
-			tempInput.value = point.temp === null || point.temp === undefined ? '' : String(point.temp);
-			percentInput.value = point.percent === null || point.percent === undefined ? '' : String(point.percent);
+		var stepBtn = function(glyph, label, onClick) {
+			var b = E('button', { type: 'button', 'class': 'h5fan-step-btn', 'aria-label': label }, [ glyph ]);
+			b.addEventListener('click', onClick);
+			return b;
+		};
 
-			tempInput.addEventListener('input', function(ev) {
-				this.editorPoints[index].temp = num(ev.target.value);
-				this.commitNodes();
-			}.bind(this));
-			percentInput.addEventListener('input', function(ev) {
-				this.editorPoints[index].percent = num(ev.target.value);
-				this.commitNodes();
-			}.bind(this));
+		var self = this;
+		this.editorPoints.forEach(function(point, index) {
+			var tempRange = E('input', { type: 'range', min: '0', max: '150', step: '1', 'class': 'h5fan-node-range h5fan-temp-range', 'aria-label': '%s #%d'.format(_('h5fan:Temperature °C'), index + 1) });
+			var pctRange = E('input', { type: 'range', min: '0', max: '100', step: '1', 'class': 'h5fan-node-range h5fan-pct-range', 'aria-label': '%s #%d'.format(_('h5fan:Output %'), index + 1) });
+			var tempInput = E('input', { type: 'number', min: '0', max: '150', step: '1', inputmode: 'numeric', 'class': 'h5fan-node-num h5fan-temp-num', 'aria-label': '%s #%d'.format(_('h5fan:Temperature °C'), index + 1) });
+			var pctInput = E('input', { type: 'number', min: '0', max: '100', step: '1', inputmode: 'numeric', 'class': 'h5fan-node-num h5fan-pct-num', 'aria-label': '%s #%d'.format(_('h5fan:Output %'), index + 1) });
+
+			tempRange.addEventListener('input', function(ev) { self.setPointValue(index, 'temp', ev.target.value, true); });
+			pctRange.addEventListener('input', function(ev) { self.setPointValue(index, 'percent', ev.target.value, true); });
+
+			var numInput = function(field, input) {
+				return function(ev) {
+					var raw = ev && ev.target ? ev.target.value : input.value;
+					if (num(raw) === null) {
+						self.editorPoints[index][field] = null;
+						self.commitNodes();
+						return;
+					}
+					self.setPointValue(index, field, raw, false);
+				};
+			};
+			tempInput.addEventListener('input', numInput('temp', tempInput));
+			pctInput.addEventListener('input', numInput('percent', pctInput));
+			tempInput.addEventListener('change', function(ev) { self.setPointValue(index, 'temp', ev.target.value, true); });
+			pctInput.addEventListener('change', function(ev) { self.setPointValue(index, 'percent', ev.target.value, true); });
+
+			var tMinus = stepBtn('−', _('h5fan:Temperature short') + ' -', function() {
+				self.setPointValue(index, 'temp', (num(self.editorPoints[index].temp) || 0) - 1, true);
+			});
+			var tPlus = stepBtn('+', _('h5fan:Temperature short') + ' +', function() {
+				self.setPointValue(index, 'temp', (num(self.editorPoints[index].temp) || 0) + 1, true);
+			});
+			var pMinus = stepBtn('−', _('h5fan:Output short') + ' -', function() {
+				self.setPointValue(index, 'percent', (num(self.editorPoints[index].percent) || 0) - 5, true);
+			});
+			var pPlus = stepBtn('+', _('h5fan:Output short') + ' +', function() {
+				self.setPointValue(index, 'percent', (num(self.editorPoints[index].percent) || 0) + 5, true);
+			});
 
 			var delButton = E('button', {
 				'class': 'h5fan-icon-btn', type: 'button',
 				'aria-label': _('h5fan:Delete point')
 			}, [ iconSvg('trash') ]);
-			var tooFew = this.editorPoints.length <= 2;
-			delButton.disabled = tooFew;
-			if (tooFew)
-				delButton.setAttribute('disabled', 'disabled');
-
 			delButton.addEventListener('click', L.bind(function() {
 				if (this.editorPoints.length <= 2)
 					return;
 				this.editorPoints.splice(index, 1);
 				this.renderNodes(false);
-			}, this));
+			}, self));
 
-			this.nodeList.appendChild(E('div', { 'class': 'h5fan-node-row' }, [
-				E('span', { 'class': 'h5fan-node-idx' }, [ String(index + 1) ]),
-				tempInput,
-				percentInput,
-				delButton
-			]));
-		}, this));
+			var summary = E('span', { 'class': 'h5fan-node-summary' }, [ '' ]);
+			var card = E('div', { 'class': 'h5fan-node-card', 'data-node-index': String(index) }, [
+				E('div', { 'class': 'h5fan-node-card-head' }, [
+					E('span', { 'class': 'h5fan-node-badge' }, [ String(index + 1) ]),
+					summary,
+					delButton
+				]),
+				E('div', { 'class': 'h5fan-node-ctrl' }, [
+					E('span', { 'class': 'h5fan-ctrl-label' }, [ _('h5fan:Temperature short') ]),
+					tMinus, tempRange, tPlus, tempInput,
+					E('span', { 'class': 'h5fan-ctrl-unit' }, [ '°C' ])
+				]),
+				E('div', { 'class': 'h5fan-node-ctrl' }, [
+					E('span', { 'class': 'h5fan-ctrl-label' }, [ _('h5fan:Output short') ]),
+					pMinus, pctRange, pPlus, pctInput,
+					E('span', { 'class': 'h5fan-ctrl-unit' }, [ '%' ])
+				])
+			]);
 
-		if (this.removeLastButton) {
-			this.removeLastButton.disabled = this.editorPoints.length <= 2;
-			if (this.removeLastButton.disabled)
-				this.removeLastButton.setAttribute('disabled', 'disabled');
-			else
-				if (this.removeLastButton.removeAttribute) this.removeLastButton.removeAttribute('disabled');
-		}
+			this.nodeList.appendChild(card);
+			this.nodeControls.push({
+				card: card, summary: summary, delButton: delButton,
+				tempRange: tempRange, tempInput: tempInput, tMinus: tMinus, tPlus: tPlus,
+				pctRange: pctRange, pctInput: pctInput, pMinus: pMinus, pPlus: pPlus,
+				total: total
+			});
+		}, this);
 
-		if (this.addPointButton) {
-			this.addPointButton.disabled = this.editorPoints.length >= 32;
-			if (this.addPointButton.disabled)
-				this.addPointButton.setAttribute('disabled', 'disabled');
-			else
-				if (this.addPointButton.removeAttribute) this.addPointButton.removeAttribute('disabled');
-		}
+		this.syncNodeControls(true);
 
 		if (!skipCommit)
 			this.commitNodes();
+	},
+
+	syncNodeControls: function(syncInputs) {
+		if (!this.nodeControls || !this.editorPoints)
+			return;
+
+		var self = this, n = this.editorPoints.length;
+
+		function setDisabled(btn, flag) {
+			btn.disabled = !!flag;
+			if (btn.setAttribute) {
+				if (flag) btn.setAttribute('disabled', 'disabled');
+				else if (btn.removeAttribute) btn.removeAttribute('disabled');
+			}
+		}
+
+		function setAttr(node, key, value) {
+			node[key] = value;
+			if (node.setAttribute) node.setAttribute(key, value);
+		}
+
+		this.nodeControls.forEach(function(ctl, index) {
+			var point = self.editorPoints[index];
+			if (!point)
+				return;
+
+			var prev = index > 0 ? num(self.editorPoints[index - 1].temp) : null;
+			var next = index < n - 1 ? num(self.editorPoints[index + 1].temp) : null;
+			var lo = prev === null ? 0 : prev + 1;
+			var hi = next === null ? 150 : next - 1;
+			if (lo > hi) lo = hi = Math.max(0, Math.min(150, lo));
+
+			setAttr(ctl.tempRange, 'min', String(lo));
+			setAttr(ctl.tempRange, 'max', String(hi));
+			ctl.tempRange.min = String(lo);
+			ctl.tempRange.max = String(hi);
+			ctl.tempInput.min = String(lo);
+			ctl.tempInput.max = String(hi);
+			ctl.tempInput.setAttribute('min', String(lo));
+			ctl.tempInput.setAttribute('max', String(hi));
+
+			if (syncInputs !== false) {
+				var tVal = point.temp === null || point.temp === undefined ? '' : String(point.temp);
+				var pVal = point.percent === null || point.percent === undefined ? '' : String(point.percent);
+				ctl.tempRange.value = tVal;
+				ctl.tempInput.value = tVal;
+				ctl.pctRange.value = pVal;
+				ctl.pctInput.value = pVal;
+			} else {
+				ctl.tempRange.value = String(point.temp);
+				ctl.pctRange.value = String(point.percent);
+			}
+
+			ctl.summary.textContent = String(point.temp === null ? '' : point.temp) + ' °C · ' + String(point.percent === null ? '' : point.percent) + '%';
+			var tNum = num(point.temp), pNum = num(point.percent);
+			setDisabled(ctl.tMinus, tNum !== null && tNum <= lo);
+			setDisabled(ctl.tPlus, tNum !== null && tNum >= hi);
+			setDisabled(ctl.pMinus, pNum !== null && pNum <= 0);
+			setDisabled(ctl.pPlus, pNum !== null && pNum >= 100);
+			setDisabled(ctl.delButton, n <= 2);
+		});
+
+		if (this.nodeCountLabel)
+			this.nodeCountLabel.textContent = _('h5fan:Points: %s').format(n);
+	},
+
+	highlightNode: function(index) {
+		(this.nodeControls || []).forEach(function(ctl, i) {
+			var cls = i === index ? 'h5fan-node-card is-active' : 'h5fan-node-card';
+			ctl.card.setAttribute('class', cls);
+			ctl.card.className = cls;
+		});
+	},
+
+	setPointValue: function(index, field, rawValue, syncInputs) {
+		var point = this.editorPoints && this.editorPoints[index];
+		var value = num(rawValue);
+		if (!point || value === null)
+			return;
+
+		if (field === 'temp') {
+			var prev = index > 0 ? num(this.editorPoints[index - 1].temp) : null;
+			var next = index < this.editorPoints.length - 1 ? num(this.editorPoints[index + 1].temp) : null;
+			var lo = prev === null ? 0 : prev + 1;
+			var hi = next === null ? 150 : next - 1;
+			point.temp = clamp(Math.round(value), Math.min(lo, hi), Math.max(lo, hi));
+		} else {
+			point.percent = clamp(Math.round(value), 0, 100);
+		}
+
+		this.commitNodes();
+		this.syncNodeControls(syncInputs !== false);
+		this.highlightNode(index);
+	},
+
+	dragCurvePoint: function(index, temp, percent) {
+		var n = this.editorPoints ? this.editorPoints.length : 0;
+		if (index < 0 || index >= n || temp === null || percent === null)
+			return;
+
+		var prev = index > 0 ? num(this.editorPoints[index - 1].temp) : null;
+		var next = index < n - 1 ? num(this.editorPoints[index + 1].temp) : null;
+		var lo = Math.max(20, prev === null ? 20 : prev + 1);
+		var hi = Math.min(110, next === null ? 110 : next - 1);
+		this.editorPoints[index].temp = clamp(Math.round(temp), Math.min(lo, hi), Math.max(lo, hi));
+		this.editorPoints[index].percent = clamp(Math.round(percent), 0, 100);
+		this.commitNodes();
+		this.syncNodeControls(true);
+		this.highlightNode(index);
+	},
+
+	insertCurvePoint: function(temp, percent) {
+		if (!this.editorPoints || this.editorPoints.length >= 32)
+			return;
+
+		var t = num(temp), p = num(percent);
+		if (t === null || p === null)
+			return;
+		t = clamp(Math.round(t), 0, 150);
+		p = clamp(Math.round(p), 0, 100);
+
+		var at = 0, list = this.editorPoints;
+		while (at < list.length && (num(list[at].temp) || 0) < t)
+			at++;
+
+		if (at < list.length && (num(list[at].temp) || 0) === t) {
+			var prevT = at > 0 ? (num(list[at - 1].temp) || 0) : -1;
+			if (t - prevT >= 2) {
+				t = Math.floor((prevT + t) / 2);
+			} else if (at + 1 < list.length && (num(list[at + 1].temp) || 0) - t >= 2) {
+				t = t + 1;
+				at++;
+			} else {
+				this.addCurvePoint();
+				return;
+			}
+		}
+
+		this.editorPoints.splice(at, 0, { temp: t, percent: p });
+		this.renderNodes(false);
+		this.highlightNode(at);
+	},
+
+	spaceCurvePoints: function() {
+		var n = this.editorPoints ? this.editorPoints.length : 0;
+		if (n < 2)
+			return;
+
+		var first = num(this.editorPoints[0].temp), last = num(this.editorPoints[n - 1].temp);
+		if (first === null || last === null || last - first < n - 1) {
+			first = 20;
+			last = Math.min(150, Math.max(95, 20 + (n - 1) * 10));
+			if (last - first < n - 1)
+				return;
+		}
+
+		var source = this.editorPoints.map(function(pt) {
+			return { temp: num(pt.temp) || 0, percent: num(pt.percent) || 0 };
+		});
+		var next = [], i;
+		for (i = 0; i < n; i++) {
+			var t = Math.round(first + (last - first) * i / (n - 1));
+			if (i > 0 && t <= next[i - 1].temp)
+				t = next[i - 1].temp + 1;
+			var pct = curvePercentAt(source, t);
+			next.push({ temp: t, percent: pct === null ? 0 : clamp(Math.round(pct), 0, 100) });
+		}
+
+		var spec = next.map(function(pt) { return pt.temp + ':' + pt.percent; }).join(',');
+		if (parseCurve(spec).error)
+			return;
+
+		this.editorPoints = next;
+		this.renderNodes(false);
 	},
 
 	addCurvePoint: function() {

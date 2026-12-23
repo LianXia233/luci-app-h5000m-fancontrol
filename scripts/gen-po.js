@@ -18,6 +18,17 @@ const PREFIX = 'h5fan:';
 const PO = path.join(repo, 'po', 'zh_Hans', 'h5000m-fancontrol.po');
 
 const zh = {
+	'Drag handles on the chart or double-click empty space to add a point; the controls below update live. Changes apply only after Save.': '可直接拖动图表上的圆点手柄，或双击图表空白处添加节点；下方控件实时联动，保存后生效。',
+	'The line is sampled once per degree with the same integer arithmetic the controller uses. Drag the circular handles or double-click the plot to edit.': '曲线按每 1 °C 采样，与控制器使用一致的整数运算。拖动圆点手柄即可调整，双击图表空白处可添加节点。',
+	'Temperature short': '温度',
+	'Output short': '输出',
+	'Even temperature spacing': '温度均布',
+	'Points: %s': '共 %s 个节点',
+	'Raw curve string (advanced)': '原始曲线字符串（高级）',
+	'Only needed when pasting a curve string directly. Sliders and chart editing update it automatically.': '仅在直接粘贴曲线参数时需要使用；通过滑块或图表调整会自动更新此字符串。',
+	'Copy': '复制',
+	'Copied': '已复制',
+	'Drag chart handles, double-click the chart to add a point, or use the sliders and steppers. Adjacent temperatures never cross.': '支持拖动图表圆点、双击图表加点或使用滑块与加减按钮调整；相邻节点温度自动保持严格递增，不会交叉。',
 	'%s = %s: %s (using %s)': '%s = %s：%s（已改用 %s）',
 	'%s at %s gives %d%% output': '%s 在 %s 时输出 %d%%',
 	'%s must be a whole number between %s and %s.': '%s 必须是 %s 到 %s 之间的整数。',
