@@ -14,10 +14,10 @@ base_url="https://downloads.openwrt.org/snapshots/targets/mediatek/filogic"
 mkdir -p "${work_dir}" "${output_dir}"
 find "${output_dir}" -mindepth 1 -maxdepth 1 -delete
 cd "${work_dir}"
-curl -fsSLO "${base_url}/sha256sums"
+curl -fL --http1.1 --retry 5 --retry-all-errors --retry-delay 3 "${base_url}/sha256sums" -o sha256sums
 archive="$(awk '/openwrt-sdk-.*Linux-x86_64\.tar\.zst$/ { print $2; exit }' sha256sums | sed 's/^\*//')"
 test -n "${archive}"
-curl -fL --retry 5 "${base_url}/${archive}" -o "${archive}"
+curl -fL --http1.1 --retry 8 --retry-all-errors --retry-delay 3 -C - "${base_url}/${archive}" -o "${archive}"
 grep "[ *]${archive}$" sha256sums | sha256sum -c -
 tar --zstd -xf "${archive}"
 sdk_dir="$(find "${work_dir}" -maxdepth 1 -type d -name 'openwrt-sdk-*' | head -n 1)"

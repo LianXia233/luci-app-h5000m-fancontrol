@@ -449,6 +449,9 @@ msgstr "请确认"
 msgid "h5fan:Points: %s"
 msgstr "共 %s 个节点"
 
+msgid "h5fan:Preset curves"
+msgstr "预设曲线"
+
 msgid "h5fan:Preset used by the Balanced profile."
 msgstr "均衡档所使用的预设曲线。"
 
@@ -574,6 +577,12 @@ msgstr "系统设置"
 
 msgid "h5fan:Short high pulse written only when the fan is standing still."
 msgstr "仅在风扇静止时写入的短促高电平启动脉冲。"
+
+msgid "h5fan:Show all events"
+msgstr "查看全部事件"
+
+msgid "h5fan:Show fewer events"
+msgstr "收起事件"
 
 msgid "h5fan:Showing the last successful reading."
 msgstr "当前显示的是最近一次成功读取的数据。"

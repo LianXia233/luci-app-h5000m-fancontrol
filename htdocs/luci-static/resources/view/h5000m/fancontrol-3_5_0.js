@@ -538,6 +538,11 @@ function clear(node) {
 		node.removeChild(node.firstChild);
 }
 
+function remove(node) {
+	if (node && node.parentNode)
+		node.parentNode.removeChild(node);
+}
+
 function row(labelText, valueNode) {
 	return E('div', { 'class': 'h5fan-row' }, [
 		E('span', { 'class': 'h5fan-row-key' }, [ _(labelText) ]),
@@ -554,6 +559,52 @@ function tag(text, tone) {
 		dotSvg('h5fan-dotmark'),
 		E('span', {}, [ String(text) ])
 	]);
+}
+
+function pathValue(text) {
+	return E('span', { 'class': 'h5fan-row-val h5fan-path' }, [ String(text) ]);
+}
+
+function miniCurveSvg(points) {
+	var temps = points.map(function(p) { return p.temp; });
+	var minT = Math.min.apply(null, temps), maxT = Math.max.apply(null, temps);
+	var span = maxT - minT || 1, d = '', i, x, y;
+
+	function px(temp) { return 10 + (temp - minT) * 240 / span; }
+	function py(percent) { return 36 - percent * 30 / 100; }
+
+	for (i = 0; i < points.length; i++)
+		d += (i ? ' L' : 'M') + px(points[i].temp).toFixed(1) + ' ' + py(points[i].percent).toFixed(1);
+
+	var children = [
+		svgEl('line', { x1: '10', y1: '36', x2: '250', y2: '36', 'class': 'h5fan-mini-grid' }),
+		svgEl('line', { x1: '10', y1: '6', x2: '250', y2: '6', 'class': 'h5fan-mini-grid' }),
+		svgEl('path', { d: d, 'class': 'h5fan-mini-line' })
+	];
+
+	points.forEach(function(p) {
+		children.push(svgEl('circle', {
+			cx: px(p.temp).toFixed(1), cy: py(p.percent).toFixed(1),
+			r: '2.6', 'class': 'h5fan-mini-dot'
+		}));
+	});
+
+	return svgEl('svg', {
+		viewBox: '0 0 260 42', 'class': 'h5fan-mini-curve',
+		'aria-hidden': 'true', focusable: 'false'
+	}, children);
+}
+
+function miniPills(points) {
+	var wrap = E('div', { 'class': 'h5fan-mini-pills' });
+
+	points.forEach(function(p) {
+		wrap.appendChild(E('span', { 'class': 'h5fan-mini-pill' }, [
+			'%d°C→%d%%'.format(p.temp, p.percent)
+		]));
+	});
+
+	return wrap;
 }
 
 function panelTitle(titleText, iconName, rightNode) {
@@ -1960,6 +2011,27 @@ styleNode: function() {
 			'.h5fan-note.is-warn{background:rgba(245,158,11,.09);border-color:rgba(245,158,11,.24)}',
 			'.h5fan-error{color:#dc2626;font-size:11.5px;line-height:1.45;overflow-wrap:anywhere}',
 
+			/* Preset curve cards and diagnostics density */
+			'.h5fan-subsection{margin-top:2px;padding-top:10px;border-top:1px solid rgba(127,127,127,.13);display:flex;flex-direction:column;gap:8px;min-width:0}',
+			'.h5fan-subsection-title{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:650;color:var(--text-color-high)}',
+			'.h5fan-subsection-title .h5fan-icon{width:15px;height:15px;color:#0ea5e9}',
+			'.h5fan-preset-title{margin:6px 0 -5px;padding-top:8px;border-top:1px solid rgba(127,127,127,.12);font-size:11.5px;letter-spacing:.02em;color:var(--text-color-medium,#64748b)}',
+			'.h5fan-field.is-preset-curve{align-items:start;gap:10px;padding:9px 11px;border-radius:11px;background:rgba(127,127,127,.035);border:1px solid rgba(127,127,127,.1)}',
+			'.h5fan-preset-preview{display:flex;flex-direction:column;gap:6px;min-width:0}',
+			'.h5fan-mini-curve{display:block;width:100%;max-width:300px;height:40px;overflow:visible}',
+			'.h5fan-mini-grid{stroke:rgba(127,127,127,.16);stroke-width:1}',
+			'.h5fan-mini-line{fill:none;stroke:#0ea5e9;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}',
+			'.h5fan-mini-dot{fill:#0ea5e9;stroke:var(--background-color-high,#fff);stroke-width:1.5}',
+			'.h5fan-mini-pills{display:flex;flex-wrap:wrap;gap:4px}',
+			'.h5fan-mini-pill{display:inline-flex;align-items:center;padding:2px 6px;border-radius:6px;font-size:10.5px;line-height:1.35;font-variant-numeric:tabular-nums;background:rgba(14,165,233,.09);color:var(--text-color-medium,#64748b);white-space:nowrap}',
+			'.h5fan-preset-edit{margin-top:1px;padding:5px 9px}.h5fan-preset-edit .h5fan-raw-row{gap:6px}',
+			'.h5fan-effective-curve{display:flex;flex-direction:column;align-items:flex-end;gap:5px;min-width:0}.h5fan-effective-curve .h5fan-mini-curve{max-width:220px;height:32px}.h5fan-effective-curve .h5fan-mini-pills{justify-content:flex-end}',
+			'.h5fan-pane[data-h5tab="diagnostics"]{align-items:stretch}',
+			'.h5fan-rows.is-compact .h5fan-row{padding:5px 0;font-size:11.8px}',
+			'.h5fan-row-val.h5fan-path{font-size:11px;font-weight:500;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text-color-medium,#64748b)}',
+			'.h5fan-event-toggle{font-size:11.5px;padding:3px 9px;min-height:26px}',
+			'.h5fan-event-count{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:650;background:rgba(14,165,233,.12);color:#0284c7}',
+
 			/* Fan SVG */
 			'.h5fan-fan{display:block;width:100%;max-width:300px;height:auto;margin:0 auto;color:rgba(127,127,127,.2);overflow:visible}',
 			'.h5fan-progress-track{color:rgba(127,127,127,.15)}',
@@ -2147,7 +2219,7 @@ styleNode: function() {
 			'.h5fan-table th{padding:8px 10px;text-align:left;font-weight:600;color:var(--text-color-medium);background:rgba(127,127,127,.06);white-space:nowrap;border-bottom:1px solid rgba(127,127,127,.14)}',
 			'.h5fan-table td{padding:8px 10px;border-bottom:1px solid rgba(127,127,127,.09);vertical-align:top;color:var(--text-color-high);overflow-wrap:anywhere}',
 			'.h5fan-table tbody tr:last-child td{border-bottom:0}',
-			'.h5fan-events-wrap{max-height:340px;overflow-y:auto}.h5fan-events-wrap .h5fan-table th{position:sticky;top:0;z-index:1}',
+			'.h5fan-events-wrap{max-height:300px;overflow-y:auto}.h5fan-events-wrap .h5fan-table th{position:sticky;top:0;z-index:1}',
 
 			/* Responsive layout and scoped LuCI footer normalization */
 			'/* Responsive layout: wide desktop, tablet, phone and narrow phone */',
@@ -2164,7 +2236,7 @@ styleNode: function() {
 			'.h5fan-head-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-top:7px;padding-bottom:1px}.h5fan-head-chips::-webkit-scrollbar{display:none}.h5fan-chip{font-size:11px;padding:2px 8px;flex:none}',
 			'.h5fan-head-side{margin-left:0;width:100%;justify-content:space-between;flex-wrap:nowrap;gap:8px}.h5fan-health-pill{padding:5px 10px;font-size:12px;min-height:32px}.h5fan-head-btn{min-height:32px;padding:4px 11px;font-size:12px}',
 			'.h5fan-tabs{top:50px;margin-bottom:11px;padding:4px;border-radius:12px;gap:3px}.h5fan-tab{padding:7px 11px;min-height:38px;font-size:12px;gap:5px}',
-			'.h5fan-field{grid-template-columns:minmax(0,1fr);gap:6px}.h5fan-form{gap:14px}.h5fan-field-label{font-size:13px}.h5fan-field-label small{font-size:11.5px}',
+			'.h5fan-field{grid-template-columns:minmax(0,1fr);gap:6px}.h5fan-form{gap:14px}.h5fan-field-label{font-size:13px}.h5fan-field-label small{font-size:11.5px}.h5fan-field.is-preset-curve{padding:8px 10px;gap:7px}.h5fan-effective-curve{align-items:flex-start}.h5fan-effective-curve .h5fan-mini-pills{justify-content:flex-start}',
 			'.h5fan-field input[type="text"],.h5fan-field input[type="number"],.h5fan-field select{min-height:40px;font-size:16px;padding:6px 11px}.h5fan-select-trigger{min-height:40px;font-size:15px}.h5fan-select-option{min-height:42px;font-size:15px}.h5fan-switch{min-height:40px}',
 			'.h5fan-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.h5fan-kv{padding:8px 9px}.h5fan-kv-value{font-size:14.5px}.h5fan-kv-value.is-sm{font-size:12.5px}.h5fan-kv-label{font-size:10.5px}.h5fan-kv-hint{font-size:10px}.h5fan-kv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.h5fan-row-key{max-width:42%}.h5fan-row{font-size:12px;padding:7px 0}',
 			'.h5fan-tempgrid{grid-template-columns:minmax(0,1fr);gap:8px}.h5fan-tempitem{padding:8px 10px 4px}.h5fan-gauge-grid{gap:8px}.h5fan-gaugebox{padding:7px 4px}',
@@ -2553,6 +2625,9 @@ field: function(key) {
 				if (!this.validateOption(key, false))
 					this.validateOption(key, true);
 
+				if (spec.tab === 'system' && spec.kind === 'curve')
+					this.paintPresetCurvePreview(key);
+
 				this.markDirty();
 			}, this));
 			input.addEventListener('change', L.bind(function() {
@@ -2568,7 +2643,53 @@ field: function(key) {
 		this.widgetError[key] = error;
 		body.appendChild(error);
 
+		if (spec.tab === 'system' && spec.kind === 'curve')
+			this.decoratePresetCurveField(key, wrap, body, input, error);
+
 		return wrap;
+	},
+
+	decoratePresetCurveField: function(key, wrap, body, input, error) {
+		remove(input);
+		remove(error);
+
+		var preview = E('div', { 'class': 'h5fan-preset-preview' });
+		var details = E('details', { 'class': 'h5fan-raw-details h5fan-preset-edit' }, [
+			E('summary', {}, [ _('h5fan:Raw curve string (advanced)') ]),
+			E('div', { 'class': 'h5fan-raw-row' }, [ input, error ])
+		]);
+
+		body.appendChild(preview);
+		body.appendChild(details);
+		wrap.setAttribute('class', 'h5fan-field is-preset-curve');
+
+		this.presetCurveViews = this.presetCurveViews || {};
+		this.presetCurveViews[key] = preview;
+		this.paintPresetCurvePreview(key);
+	},
+
+	paintPresetCurvePreview: function(key) {
+		var view = this.presetCurveViews && this.presetCurveViews[key];
+
+		if (!view)
+			return;
+
+		clear(view);
+		var parsed = parseCurve(this.values[key]);
+
+		if (parsed.error) {
+			view.appendChild(E('div', { 'class': 'h5fan-error' }, [ parsed.error ]));
+			return;
+		}
+
+		view.appendChild(miniCurveSvg(parsed.points));
+		view.appendChild(miniPills(parsed.points));
+	},
+
+	paintPresetCurvePreviews: function() {
+		var key;
+		for (key in (this.presetCurveViews || {}))
+			this.paintPresetCurvePreview(key);
 	},
 
 	afterChange: function(key) {
@@ -2966,8 +3087,14 @@ field: function(key) {
 	buildSystem: function() {
 		var pane = this.panes.system, fields = E('div', { 'class': 'h5fan-form' });
 
-		[ 'temp_source', 'interval', 'hysteresis', 'down_delay', 'fail_pwm',
-			'curve_silent', 'curve_balanced', 'curve_performance' ].forEach(L.bind(function(key) {
+		[ 'temp_source', 'interval', 'hysteresis', 'down_delay', 'fail_pwm' ].forEach(L.bind(function(key) {
+			fields.appendChild(this.field(key));
+		}, this));
+
+		fields.appendChild(E('div', { 'class': 'h5fan-subsection-title h5fan-preset-title' }, [
+			_('h5fan:Preset curves')
+		]));
+		[ 'curve_silent', 'curve_balanced', 'curve_performance' ].forEach(L.bind(function(key) {
 			fields.appendChild(this.field(key));
 		}, this));
 
@@ -2991,10 +3118,21 @@ field: function(key) {
 
 	buildDiagnostics: function() {
 		var pane = this.panes.diagnostics;
-		this.diagRows = E('div', { 'class': 'h5fan-rows' });
-		this.protectRows = E('div', { 'class': 'h5fan-rows' });
-		this.issueBox = E('div', { 'class': 'h5fan-rows' }, [ E('p', { 'class': 'h5fan-note' }, [ _('h5fan:Loading…') ]) ]);
+		this.diagRows = E('div', { 'class': 'h5fan-rows is-compact' });
+		this.protectRows = E('div', { 'class': 'h5fan-rows is-compact' });
+		this.issueBox = E('div', { 'class': 'h5fan-rows is-compact' }, [ E('p', { 'class': 'h5fan-note' }, [ _('h5fan:Loading…') ]) ]);
 		this.eventBody = E('tbody');
+		this.eventLimit = 12;
+
+		this.eventToggle = E('button', {
+			type: 'button', 'class': 'btn cbi-button-link h5fan-event-toggle'
+		}, [ _('h5fan:Show all events') ]);
+		this.eventToggle.addEventListener('click', L.bind(function() {
+			this.eventLimit = this.eventLimit === 12 ? 40 : 12;
+			this.eventToggle.textContent = this.eventLimit === 12
+				? _('h5fan:Show all events') : _('h5fan:Show fewer events');
+			this.paintDiagnostics();
+		}, this));
 
 		this.eventTable = E('table', { 'class': 'h5fan-table' }, [
 			E('thead', {}, [
@@ -3009,7 +3147,17 @@ field: function(key) {
 		]);
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span5' }, [
-			panelTitle(_('h5fan:Controller'), 'cpu'), this.diagRows
+			panelTitle(_('h5fan:Controller'), 'cpu'),
+			this.diagRows,
+			E('div', { 'class': 'h5fan-subsection' }, [
+				E('div', { 'class': 'h5fan-subsection-title' }, [
+					iconSvg('layers'), E('span', {}, [ _('h5fan:Configuration check') ])
+				]),
+				E('p', { 'class': 'h5fan-panel-sub' }, [
+					_('h5fan:Corrections the controller applied while reading the configuration file.')
+				]),
+				this.issueBox
+			])
 		]));
 
 		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
@@ -3021,16 +3169,8 @@ field: function(key) {
 			this.protectRows
 		]));
 
-		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span5' }, [
-			panelTitle(_('h5fan:Configuration check'), 'layers'),
-			E('p', { 'class': 'h5fan-panel-sub' }, [
-				_('h5fan:Corrections the controller applied while reading the configuration file.')
-			]),
-			this.issueBox
-		]));
-
-		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span7' }, [
-			panelTitle(_('h5fan:Recent events'), 'clock'),
+		pane.appendChild(E('div', { 'class': 'h5fan-panel h5fan-span12' }, [
+			panelTitle(_('h5fan:Recent events'), 'clock', this.eventToggle),
 			E('div', { 'class': 'h5fan-tablewrap h5fan-events-wrap' }, [ this.eventTable ])
 		]));
 	},
@@ -3107,6 +3247,7 @@ render: function() {
 		this.paintDiagnostics();
 		this.syncCurvePreview();
 		this.renderPresets();
+		this.paintPresetCurvePreviews();
 		this.paintError();
 	},
 
@@ -3293,11 +3434,24 @@ render: function() {
 		}, this));
 
 		rows.push([ _('h5fan:Control temperature source'), textValue(settings.temp_source === 'cpu' ? _('h5fan:CPU only') : _('h5fan:Hottest valid sensor')) ]);
-		rows.push([ _('h5fan:Effective curve'), textValue('%s · %s'.format(this.profileName(settings.curve), dash(settings.curve_data))) ]);
+		rows.push([ _('h5fan:Effective curve'), this.effectiveCurveNode(settings) ]);
 		rows.push([ _('h5fan:Schema version'), textValue(dash(settings.schema_version)) ]);
 		rows.push([ _('h5fan:Controller version'), textValue(dash(this.controller().version)) ]);
 
 		this.fillRows(this.systemRows, rows);
+	},
+
+	effectiveCurveNode: function(settings) {
+		var parsed = parseCurve(settings.curve_data);
+
+		if (parsed.error)
+			return textValue('%s · %s'.format(this.profileName(settings.curve), dash(settings.curve_data)));
+
+		return E('div', { 'class': 'h5fan-effective-curve' }, [
+			E('span', { 'class': 'h5fan-tag is-info' }, [ this.profileName(settings.curve) ]),
+			miniCurveSvg(parsed.points),
+			miniPills(parsed.points)
+		]);
 	},
 
 	paintDiagnostics: function() {
@@ -3325,7 +3479,7 @@ render: function() {
 			[ _('h5fan:Event journal'), paths.event_log ],
 			[ _('h5fan:Lock directory'), paths.lock_dir ]
 		].forEach(function(pair) {
-			rows.push([ pair[0], textValue(dash(pair[1])) ]);
+			rows.push([ pair[0], pathValue(dash(pair[1])) ]);
 		});
 
 		this.fillRows(this.diagRows, rows);
@@ -3350,8 +3504,14 @@ render: function() {
 				this.status.control && known(this.status.control.temp_c) ? Number(this.status.control.temp_c) : null);
 
 		if (protections.warnings && protections.warnings.length) {
+			var seenWarnings = {};
+
 			protections.warnings.forEach(function(warning) {
-				this.protectRows.appendChild(E('p', { 'class': 'h5fan-note is-warn' }, [ localizeDiagText(warning) ]));
+				var text = localizeDiagText(warning);
+				if (seenWarnings[text])
+					return;
+				seenWarnings[text] = true;
+				this.protectRows.appendChild(E('p', { 'class': 'h5fan-note is-warn' }, [ text ]));
 			}, this);
 		}
 
@@ -3375,12 +3535,28 @@ render: function() {
 				]));
 			}
 
+			var grouped = [];
 			(this.status.events || []).slice(0, 40).forEach(function(event) {
+				var key = '%s|%s|%s'.format(event.level || '', event.code || '', event.message || '');
+				var last = grouped[grouped.length - 1];
+				if (last && last.key === key) {
+					last.count += 1;
+					last.event = event;
+				}
+				else
+					grouped.push({ key: key, event: event, count: 1 });
+			});
+
+			grouped.slice(0, this.eventLimit || 12).forEach(function(entry) {
+				var event = entry.event;
 				this.eventBody.appendChild(E('tr', {}, [
 					E('td', { 'data-label': _('h5fan:Time') }, [ formatClock(event.ts) ]),
 					E('td', { 'data-label': _('h5fan:Level') }, [ tag(event.level, event.level === 'error' ? 'fail' : (event.level === 'warn' ? 'warn' : 'ok')) ]),
 					E('td', { 'data-label': _('h5fan:Code') }, [ dash(event.code) ]),
-					E('td', { 'data-label': _('h5fan:Message') }, [ dash(event.message) ])
+					E('td', { 'data-label': _('h5fan:Message') }, [
+						dash(event.message),
+						entry.count > 1 ? E('span', { 'class': 'h5fan-event-count' }, [ '×%d'.format(entry.count) ]) : null
+					])
 				]));
 			}, this);
 		}

@@ -172,6 +172,7 @@ const zh = {
 	'Performance curve': '性能曲线',
 	'Pick one of the listed values.': '请从候选值中选择。',
 	'Please confirm': '请确认',
+	'Preset curves': '预设曲线',
 	'Preset used by the Balanced profile.': '均衡档所使用的预设曲线。',
 	'Preset used by the Performance profile.': '性能档所使用的预设曲线。',
 	'Preset used by the Quiet profile. Restore defaults puts this line back.':
@@ -226,6 +227,8 @@ const zh = {
 		'设置已保存，控制器会在一个采样周期内生效。',
 	'Settings saved; no control-relevant value changed.': '设置已保存；没有影响控制的取值变化。',
 	'Short high pulse written only when the fan is standing still.': '仅在风扇静止时写入的短促高电平启动脉冲。',
+	'Show all events': '查看全部事件',
+	'Show fewer events': '收起事件',
 	'Showing the last successful reading.': '当前显示的是最近一次成功读取的数据。',
 	'Snapshot age': '快照时效',
 	'Solid green: the control function': '绿色实线：控制函数',

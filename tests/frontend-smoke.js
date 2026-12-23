@@ -729,8 +729,15 @@ async function main() {
 			&& nodeCards().every((c) => collect(c).filter((n) => n.tagName === 'BUTTON' && hasClass(n, 'h5fan-step-btn')).length === 4));
 	const rawDetails = collect(root).filter((n) => n.tagName === 'DETAILS' && hasClass(n, 'h5fan-raw-details'));
 	check('raw curve string is tucked inside a collapsed advanced details block',
-		rawDetails.length === 1 && rawDetails[0].attributes.open === undefined
-			&& collect(rawDetails[0]).some((n) => n === view.rawCurveInput));
+		rawDetails.length >= 1 && rawDetails.every((n) => n.attributes.open === undefined)
+			&& rawDetails.some((n) => collect(n).some((m) => m === view.rawCurveInput)));
+	const presetPreviews = collect(root).filter((n) => hasClass(n, 'h5fan-preset-preview'));
+	check('preset curves are shown as visual previews with collapsible raw input',
+		presetPreviews.length === 3
+			&& presetPreviews.every((p) => collect(p).some((n) => n.tagName === 'SVG' && hasClass(n, 'h5fan-mini-curve'))
+				&& collect(p).some((n) => hasClass(n, 'h5fan-mini-pill')))
+			&& [ 'curve_silent', 'curve_balanced', 'curve_performance' ].every((key) =>
+				rawDetails.some((d) => collect(d).some((n) => n === view.widgetInput[key]))));
 	const firstCardBefore = view.nodeControls[0].card;
 	const pctSlider = view.nodeControls[1].pctRange;
 	pctSlider.value = '70';
